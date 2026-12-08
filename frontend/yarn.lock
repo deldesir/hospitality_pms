@@ -669,9 +669,9 @@
     "@tanstack/virtual-core" "3.17.7"
 
 "@tiptap/core@^3.11.0", "@tiptap/core@^3.29.2":
-  version "3.29.2"
-  resolved "https://registry.yarnpkg.com/@tiptap/core/-/core-3.29.2.tgz#90d24591a9e7fb450ffb95ed6a42f529348e3e9e"
-  integrity sha512-oKUkiPUB7noilVYxI9lNzUD4rX17sHub+PYjMfHMWHG9A3nvIy+FdePIVIIhThKWF7ijhr3eIqHY51Bn+GAFtw==
+  version "3.35.2"
+  resolved "https://registry.yarnpkg.com/@tiptap/core/-/core-3.35.2.tgz#4fbd4aeee09a8966c4ad92d14887ff6137917eef"
+  integrity sha512-6Fndv0Pz1pEMneVUzwtf+RpwrU+6YzjR9Ic7JOdSJzHsI+Q6LJwT7Q/hTvkmYdYQLr9FnG4F4VSUO7Gznqalqw==
 
 "@tiptap/extension-blockquote@^3.29.2":
   version "3.29.2"

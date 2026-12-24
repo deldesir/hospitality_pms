@@ -49,7 +49,7 @@
           </div>
           <div>
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">{{ t('page.guest_services.assignee') }}</dt>
-            <dd class="mt-0.5 text-p-sm text-ink-gray-8">{{ request.assigned_to || t('page.guest_services.unassigned') }}</dd>
+            <dd class="mt-0.5 break-words text-p-sm text-ink-gray-8">{{ request.assigned_to || t('page.guest_services.unassigned') }}</dd>
           </div>
           <div v-if="request.department">
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">{{ t('page.guest_services.department') }}</dt>

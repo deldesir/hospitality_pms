@@ -288,7 +288,7 @@
               />
 
               <div v-if="shortKind" class="space-y-2 rounded border border-outline-gray-1 p-3">
-                <p class="text-p-sm text-ink-gray-7">{{ t('page.walk_in.short_stay_note', { kind: shortKind }) }}</p>
+                <p class="text-p-sm text-ink-gray-7">{{ t('page.walk_in.short_stay_note', { kind: selectedPlan.rate_plan_name || shortKind }) }}</p>
                 <div class="grid gap-3 sm:grid-cols-3">
                   <FormControl v-model="draft.arrival_time" type="time" :label="t('page.walk_in.arrival_time')" />
                   <FormControl
@@ -355,11 +355,14 @@
                 </div>
                 <div class="flex justify-between gap-3">
                   <dt class="text-ink-gray-5">{{ t('page.walk_in.departure') }}</dt>
-                  <dd class="text-end text-ink-gray-8">{{ formatDate(draft.departure_date) }}</dd>
+                  <dd class="text-end text-ink-gray-8">
+                    {{ formatDate(shortKind ? businessDate : draft.departure_date) }}
+                    <template v-if="shortKind && quote.data?.departure_time">{{ hhmm(quote.data.departure_time) }}</template>
+                  </dd>
                 </div>
                 <div class="flex justify-between gap-3">
                   <dt class="text-ink-gray-5">{{ t('page.walk_in.nights_label') }}</dt>
-                  <dd class="text-end text-ink-gray-8">{{ nights }}</dd>
+                  <dd class="text-end text-ink-gray-8">{{ shortKind ? 0 : nights }}</dd>
                 </div>
                 <div class="flex justify-between gap-3">
                   <dt class="text-ink-gray-5">{{ t('page.walk_in.occupancy') }}</dt>
@@ -473,6 +476,7 @@ import { createWalkInResource, walkInContextResource } from '@/resources/walkIn'
 import { property } from '@/stores/property'
 import { formatCurrency, formatDate } from '@/utils/format'
 import { t } from '@/utils/i18n'
+import { propertyClock } from '@/utils/operationalDate'
 
 const router = useRouter()
 
@@ -891,15 +895,18 @@ async function submit() {
   }
 }
 
-// A short-stay plan fixes departure to the business date and takes the plan's hours as defaults.
-watch(shortKind, (kind) => {
-  if (!kind) return
-  draft.departure_date = businessDate.value
-  if (kind === 'Day Use') {
+// A short-stay plan ends on the business date: the quote and the check-in send that date. The
+// dates of the search stay as they are, so the room already chosen is kept. The hours take
+// their defaults from the plan, or from the property's clock for a stay sold by the block.
+function takePlanHours() {
+  if (!shortKind.value) return
+  if (shortKind.value === 'Day Use') {
     draft.arrival_time = draft.arrival_time || hhmm(selectedPlan.value.day_use_from)
     draft.departure_time = draft.departure_time || hhmm(selectedPlan.value.day_use_until)
+  } else {
+    draft.arrival_time = draft.arrival_time || propertyClock(property.active.value?.time_zone)
   }
-})
+}
 watch(
   () => [draft.arrival_time, draft.departure_time, draft.blocks],
   () => {
@@ -917,7 +924,9 @@ watch(guestOption, (option) => {
 })
 
 // Changing the rate plan re-prices; the screen never adjusts a number itself.
+// The hours come first, so that no price is asked for an hourly stay without its arrival time.
 watch(() => draft.rate_plan, () => {
+  takePlanHours()
   if (draft.room_type) runQuote()
 })
 

@@ -120,3 +120,18 @@ export function defaultStayRange(businessDate) {
 
   return { arrival, departure: nextDay(arrival) }
 }
+
+/**
+ * The time on the property's clock, as `HH:MM`.
+ *
+ * The default arrival time of a stay sold by the block of hours. It follows the property's
+ * `time_zone`, not the browser's, for the reason given above.
+ */
+export function propertyClock(timeZone, now = new Date()) {
+  const options = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+  try {
+    return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: timeZone || undefined }).format(now)
+  } catch {
+    return new Intl.DateTimeFormat('en-GB', options).format(now)
+  }
+}

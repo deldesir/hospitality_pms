@@ -36,7 +36,7 @@
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">
               {{ t('page.housekeeping.assigned_to') }}
             </dt>
-            <dd class="mt-1 text-p-sm text-ink-gray-8">
+            <dd class="mt-1 break-words text-p-sm text-ink-gray-8">
               {{ current.assigned_to || t('page.housekeeping.unassigned') }}
             </dd>
           </div>

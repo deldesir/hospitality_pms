@@ -51,13 +51,13 @@
           </div>
           <div>
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">{{ t('page.maintenance.assigned_to') }}</dt>
-            <dd class="mt-1 text-p-sm text-ink-gray-8">
+            <dd class="mt-1 break-words text-p-sm text-ink-gray-8">
               {{ current.assigned_to || t('page.maintenance.unassigned') }}
             </dd>
           </div>
           <div>
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">{{ t('page.maintenance.reported_by') }}</dt>
-            <dd class="mt-1 text-p-sm text-ink-gray-8">{{ current.reported_by }}</dd>
+            <dd class="mt-1 break-words text-p-sm text-ink-gray-8">{{ current.reported_by }}</dd>
           </div>
         </dl>
 

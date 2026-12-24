@@ -1,0 +1,97 @@
+/**
+ * The walk-in wizard with a rate plan sold by the block of hours.
+ *
+ * Choosing such a plan keeps the room already chosen, takes the arrival time from the
+ * property's clock, and sends a departure on the business date.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { flush, mountOperational, resetStores, stubProperty, stubSession } from '../helpers'
+
+const { res } = vi.hoisted(() => ({ res: {} }))
+
+vi.mock('@/resources', async (importOriginal) => ({ ...(await importOriginal()), listResource: () => res.plans }))
+vi.mock('@/resources/availability', () => ({
+  availabilitySearchResource: () => res.search,
+  assignableRoomsResource: () => res.assignable,
+}))
+vi.mock('@/resources/guests', async (importOriginal) => ({
+  ...(await importOriginal()),
+  searchGuestsResource: () => res.guests,
+}))
+vi.mock('@/resources/reservations', async (importOriginal) => ({
+  ...(await importOriginal()),
+  quoteResource: () => res.quote,
+}))
+vi.mock('@/resources/walkIn', () => ({
+  walkInContextResource: () => res.context,
+  createWalkInResource: () => res.create,
+}))
+
+const { reactive } = await import('vue')
+const { default: WalkIn } = await import('@/pages/WalkIn.vue')
+
+const BUSINESS_DATE = '2026-08-08'
+
+/** A resource whose fetch answers with `answer`, and whose reset empties it. */
+function resource(answer) {
+  const it = reactive({ data: null, loading: false, error: null })
+  it.fetch = vi.fn(async () => (it.data = answer))
+  it.submit = vi.fn(async () => (it.data = answer))
+  it.reset = vi.fn(() => (it.data = null))
+  it.reload = vi.fn()
+  return it
+}
+
+/** The form control with this label. */
+function field(wrapper, label) {
+  return wrapper.findAllComponents({ name: 'FormControl' }).find((control) => control.props('label') === label)
+}
+
+beforeEach(() => {
+  resetStores()
+  stubProperty({ time_zone: 'America/Port-au-Prince' })
+  stubSession(['Front Desk Agent'])
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-08T19:05:00Z') })
+  res.context = resource({ business_date: BUSINESS_DATE, default_departure_date: '2026-08-09', currency: 'HTG' })
+  res.search = resource({ room_types: { STD: { room_type_name: 'Standard', min_available: 3, bookable: true, fits_occupancy: true } } })
+  res.assignable = resource([{ name: 'ROOM-101', room_number: '101', is_ready: true }])
+  res.quote = resource({ lines: [], total_amount: 1000, average_nightly_rate: 1000, currency: 'HTG', departure_time: '17:05:00' })
+  res.guests = resource([])
+  res.create = resource({ guest_name: 'Passing guest', room: '101', reservation: 'R', stay: 'S', folio: 'F', nights: 0 })
+  res.plans = resource([])
+  res.plans.data = [{ name: 'BLOCK', rate_plan_name: 'Two hours', stay_kind: 'Hourly', block_hours: 2 }]
+  window.sessionStorage.setItem(
+    'hpms:walk-in-draft',
+    JSON.stringify({ step: 2, draft: { guest: 'G-1', guest_name: 'Passing guest', departure_date: '2026-08-09' } }),
+  )
+})
+
+describe('a stay sold by the block of hours', () => {
+  it('keeps the chosen room and ends on the business date', async () => {
+    const wrapper = await mountOperational(WalkIn)
+    await flush()
+    await wrapper.findAll('button').find((b) => b.text().includes('Standard')).trigger('click')
+    await flush()
+    field(wrapper, 'Select a room').vm.$emit('update:modelValue', 'ROOM-101')
+    await flush()
+    field(wrapper, 'Rate plan').vm.$emit('update:modelValue', 'BLOCK')
+    await flush()
+
+    expect(field(wrapper, 'Select a room').vm.$attrs.modelValue).toBe('ROOM-101')
+    expect(wrapper.find('input[type=time]').element.value).toBe('15:05')
+    expect(res.search.fetch).toHaveBeenCalledTimes(1)
+    expect(res.quote.fetch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ arrival: BUSINESS_DATE, departure: BUSINESS_DATE, arrival_time: '15:05', blocks: 1 }),
+    )
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Next').trigger('click')
+    await flush()
+    await wrapper.findAll('button').find((b) => b.text() === 'Check in walk-in').trigger('click')
+    await flush()
+
+    expect(res.create.submit).toHaveBeenCalledWith(
+      expect.objectContaining({ room: 'ROOM-101', departure_date: BUSINESS_DATE, arrival_time: '15:05', blocks: 1 }),
+    )
+  })
+})

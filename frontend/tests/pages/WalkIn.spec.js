@@ -81,6 +81,8 @@ describe('a stay sold by the block of hours', () => {
     expect(field(wrapper, 'Select a room').vm.$attrs.modelValue).toBe('ROOM-101')
     expect(wrapper.find('input[type=time]').element.value).toBe('15:05')
     expect(res.search.fetch).toHaveBeenCalledTimes(1)
+    const hourly = res.quote.fetch.mock.calls.map(([params]) => params).filter((params) => params.rate_plan === 'BLOCK')
+    expect(hourly.every((params) => params.arrival_time === '15:05')).toBe(true)
     expect(res.quote.fetch).toHaveBeenLastCalledWith(
       expect.objectContaining({ arrival: BUSINESS_DATE, departure: BUSINESS_DATE, arrival_time: '15:05', blocks: 1 }),
     )

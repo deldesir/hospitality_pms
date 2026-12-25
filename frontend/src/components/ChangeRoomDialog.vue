@@ -111,6 +111,7 @@ watch(
       // cannot make a room unavailable for the move.
       arrival: property.businessDate.value || props.stay.arrival_date,
       departure: props.stay.departure_date,
+      stay: props.stay.name,
     })
   },
 )

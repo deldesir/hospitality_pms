@@ -123,6 +123,8 @@ watch(
       room_type: props.line.room_type,
       arrival: props.line.arrival_date,
       departure: props.line.departure_date,
+      // Its own room stays in the list, and the hours of a stay for part of a day are the line's.
+      exclude_line: props.line.name,
       // Unready rooms are listed so the desk can see the whole picture; the
       // tick above, and the server, decide whether one may actually be used.
       include_unready: 1,

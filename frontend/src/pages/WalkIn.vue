@@ -219,7 +219,7 @@
                       ? 'border-outline-gray-4 bg-surface-gray-2'
                       : 'border-outline-gray-1 hover:bg-surface-gray-1'
                   "
-                  :disabled="!choice.bookable"
+                  :disabled="!choice.bookable && !byTheHour(choice)"
                   @click="selectRoomType(choice.name)"
                 >
                   <p class="font-medium text-ink-gray-9">{{ choice.room_type_name || choice.name }}</p>
@@ -228,6 +228,9 @@
                   </p>
                   <p v-if="!choice.fits_occupancy" class="mt-0.5 text-p-sm text-ink-gray-5">
                     {{ t('page.walk_in.does_not_fit') }}
+                  </p>
+                  <p v-else-if="byTheHour(choice)" class="mt-0.5 text-p-sm text-ink-gray-5">
+                    {{ t('page.walk_in.by_the_hour') }}
                   </p>
                   <p v-else-if="!choice.bookable" class="mt-0.5 text-p-sm text-ink-gray-5">
                     {{ t('page.walk_in.not_bookable') }}
@@ -239,8 +242,10 @@
             <div v-if="draft.room_type" class="space-y-3 rounded border border-outline-gray-1 p-4">
               <p class="text-p-sm font-medium text-ink-gray-8">{{ t('page.walk_in.room') }}</p>
 
-              <LoadingState v-if="assignable.loading && !assignable.data" />
-              <ErrorState v-else-if="assignable.error" :error="assignable.error" :on-retry="loadRooms" />
+              <EmptyState v-if="nightsFull" :message="t('page.walk_in.choose_hours')" />
+              <EmptyState v-else-if="hoursUnpriced" :message="t('page.walk_in.hours_first')" />
+              <LoadingState v-else-if="assignable.loading && !assignable.data" />
+              <ErrorState v-else-if="assignable.error" :error="assignable.error" :on-retry="priceAndRooms" />
 
               <template v-else>
                 <FormControl
@@ -305,14 +310,14 @@
                     min="1"
                     :label="t('page.walk_in.blocks', { hours: selectedPlan?.block_hours })"
                   />
-                  <p v-if="quote.data?.departure_time" class="self-end text-p-sm text-ink-gray-6">
+                  <p v-if="quote.data?.departure_time && !quote.error" class="self-end text-p-sm text-ink-gray-6">
                     {{ t(quote.data.ends_next_day ? 'page.walk_in.until_next_day' : 'page.walk_in.until', { time: hhmm(quote.data.departure_time) }) }}
                   </p>
                 </div>
               </div>
 
               <LoadingState v-if="quote.loading" />
-              <ErrorState v-else-if="quote.error" :error="quote.error" :on-retry="runQuote" />
+              <ErrorState v-else-if="quote.error" :error="quote.error" :on-retry="priceAndRooms" />
 
               <template v-else-if="quote.data">
                 <table class="w-full text-p-sm">
@@ -325,10 +330,12 @@
                 </table>
 
                 <dl class="grid grid-cols-2 gap-2 border-t border-outline-gray-1 pt-3 text-p-sm">
-                  <dt class="text-ink-gray-5">{{ t('page.walk_in.average_nightly_rate') }}</dt>
-                  <dd class="text-end text-ink-gray-8">
-                    {{ formatCurrency(quote.data.average_nightly_rate, quote.data.currency) }}
-                  </dd>
+                  <template v-if="!shortKind">
+                    <dt class="text-ink-gray-5">{{ t('page.walk_in.average_nightly_rate') }}</dt>
+                    <dd class="text-end text-ink-gray-8">
+                      {{ formatCurrency(quote.data.average_nightly_rate, quote.data.currency) }}
+                    </dd>
+                  </template>
                   <dt class="font-medium text-ink-gray-8">{{ t('page.walk_in.total_amount') }}</dt>
                   <dd class="text-end font-medium text-ink-gray-9">
                     {{ formatCurrency(quote.data.total_amount, quote.data.currency) }}
@@ -387,7 +394,7 @@
                     {{ quote.data?.rate_plan || t('page.walk_in.rate_plan_auto') }}
                   </dd>
                 </div>
-                <div class="flex justify-between gap-3">
+                <div v-if="!shortKind" class="flex justify-between gap-3">
                   <dt class="text-ink-gray-5">{{ t('page.walk_in.average_nightly_rate') }}</dt>
                   <dd class="text-end text-ink-gray-8">
                     {{ formatCurrency(quote.data?.average_nightly_rate, quoteCurrency) }}
@@ -463,7 +470,7 @@
 
 <script setup>
 import { Autocomplete, Badge, Button, ErrorMessage, FeatherIcon, FormControl, toast } from 'frappe-ui'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import PageHeader from '@/components/PageHeader.vue'
@@ -604,7 +611,26 @@ const roomTypeChoices = computed(() => {
     .sort((a, b) => (a.display_order || 0) - (b.display_order || 0) || a.name.localeCompare(b.name))
 })
 
-const roomRows = computed(() => assignable.data || [])
+/** Full for the nights asked for, at a property that also sells hours: a plan by the hour may still have a room. */
+function byTheHour(choice) {
+  return (
+    !choice.bookable && choice.fits_occupancy && (ratePlans.data || []).some((row) => row.stay_kind && row.stay_kind !== 'Night')
+  )
+}
+
+/** The type chosen has no room for the nights, and the plan chosen sells nights. */
+const nightsFull = computed(
+  () => !shortKind.value && roomTypeChoices.value.some((choice) => choice.name === draft.room_type && !choice.bookable),
+)
+
+/** The price of the hours was refused, so nothing says when they end. */
+const hoursUnpriced = computed(() => Boolean(shortKind.value && quote.error))
+
+/** Whether the page has read the plans, which say if the one chosen sells nights or hours. */
+const planKnown = computed(() => !draft.rate_plan || Boolean(ratePlans.data) || Boolean(ratePlans.list?.error))
+
+// A resource keeps its last answer when a request fails, and that list was for something else.
+const roomRows = computed(() => (assignable.error ? [] : assignable.data || []))
 
 const roomOptions = computed(() => [
   { label: t('page.walk_in.select_room'), value: '' },
@@ -650,7 +676,8 @@ const overrideSatisfied = computed(() => !draft.allow_unready || Boolean(draft.r
 const furthest = computed(() => {
   if (!draft.guest) return 0
   if (!datesValid.value) return 1
-  if (!draft.room_type || !draft.room || !overrideSatisfied.value) return 2
+  if (!draft.room_type || !overrideSatisfied.value) return 2
+  if (nightsFull.value || hoursUnpriced.value || !selectedRoom.value) return 2
   return 3
 })
 
@@ -749,10 +776,7 @@ async function restoreLookups() {
 
   await runSearch({ keepSelection: true })
 
-  if (draft.room_type) {
-    await loadRooms()
-    runQuote()
-  }
+  await priceAndRooms()
 }
 
 function runSearch({ keepSelection = false } = {}) {
@@ -772,14 +796,72 @@ function runSearch({ keepSelection = false } = {}) {
   }).catch(ignoreRejection)
 }
 
-function loadRooms() {
-  return assignable.fetch({
+/** The rooms free for the nights, or for the hours when the plan sells hours. */
+async function loadRooms() {
+  const day = arrivalDate.value
+  const hours = shortKind.value
+    ? {
+        arrival: day,
+        departure: day,
+        arrival_time: draft.arrival_time || undefined,
+        departure_time: quote.data?.departure_time || draft.departure_time || undefined,
+        walk_in: 1,
+      }
+    : { arrival: businessDate.value, departure: draft.departure_date }
+
+  await assignable.fetch({
     property: property.activeName.value,
     room_type: draft.room_type,
-    arrival: businessDate.value,
-    departure: draft.departure_date,
+    ...hours,
     include_unready: draft.allow_unready ? 1 : 0,
   }).catch(ignoreRejection)
+
+  // A room that is not free for what is asked now is chosen again.
+  if (draft.room && !assignable.error && assignable.data && !selectedRoom.value) draft.room = ''
+}
+
+let asking = false
+let askAgain = false
+
+/**
+ * The price and the rooms of what the form says now.
+ *
+ * One question at a time: a change made while the server answers is asked when it has, so an
+ * older answer never lands on a newer form. Changes made together are asked once.
+ */
+async function priceAndRooms() {
+  askAgain = true
+  if (asking) return
+
+  asking = true
+  try {
+    while (askAgain) {
+      await nextTick()
+      askAgain = false
+      await askPriceAndRooms()
+    }
+  } finally {
+    asking = false
+  }
+}
+
+async function askPriceAndRooms() {
+  if (!draft.room_type || !planKnown.value) return
+
+  if (nightsFull.value) {
+    draft.room = ''
+    quote.reset?.()
+    return
+  }
+
+  if (!shortKind.value) {
+    await Promise.all([runQuote(), loadRooms()])
+    return
+  }
+
+  // The price first for a stay by the hour: it says on which day the hours fall and when they end.
+  await runQuote()
+  if (!quote.error) await loadRooms()
 }
 
 function runQuote() {
@@ -805,8 +887,7 @@ async function selectRoomType(name) {
   draft.room_type = name
   draft.room = ''
 
-  await loadRooms()
-  runQuote()
+  await priceAndRooms()
 }
 
 function onGuestQuery(query) {
@@ -933,7 +1014,7 @@ function takePlanHours() {
 watch(
   () => [draft.arrival_time, draft.departure_time, draft.blocks],
   () => {
-    if (shortKind.value && draft.room_type) runQuote()
+    if (shortKind.value) priceAndRooms()
   },
 )
 
@@ -948,15 +1029,16 @@ watch(guestOption, (option) => {
 
 // Changing the rate plan re-prices; the screen never adjusts a number itself.
 // The hours come first, so that no price is asked for an hourly stay without its arrival time.
-watch(() => draft.rate_plan, () => {
+// The room list follows, since a room can be free for hours and not for the night.
+watch([() => draft.rate_plan, shortKind, planKnown], () => {
   takePlanHours()
-  if (draft.room_type) runQuote()
+  priceAndRooms()
 })
 
 // Offering unready rooms changes which rooms the server will list, so the list
 // is asked for again rather than filtered here.
 watch(() => draft.allow_unready, () => {
-  if (draft.room_type) loadRooms()
+  priceAndRooms()
 })
 
 watch(

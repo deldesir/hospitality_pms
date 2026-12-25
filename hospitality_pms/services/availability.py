@@ -739,6 +739,7 @@ def get_assignable_rooms(
 	exclude_stay: str | None = None,
 	arrival_time=None,
 	departure_time=None,
+	taken_now: bool = False,
 ) -> list[dict]:
 	"""Specific rooms that can be assigned for the whole stay.
 
@@ -761,12 +762,29 @@ def get_assignable_rooms(
 
 	`exclude_stay` is the stay being moved, for a room change: a guest must not
 	be refused their own room as a destination-side rival.
+
+	A stay for part of a day is asked about with its hours. They come from the
+	caller, or from the line being placed. Its list begins with the rooms other
+	short stays use that day, so that whole rooms are left for the nights.
+
+	`taken_now` is for a guest who goes into the room at once: it has to be empty.
 	"""
 	from hospitality_pms.services.rooms import (
 		OCCUPIED_STATES,
 		READY_HOUSEKEEPING,
 		rooms_with_active_stays,
 	)
+
+	short = getdate(arrival) == getdate(departure)
+	if short and arrival_time is None and exclude_line:
+		line = frappe.db.get_value(
+			RESERVATION_ROOM_DOCTYPE,
+			{"name": exclude_line, "property": property_name},
+			["arrival_date", "departure_date", "arrival_time", "departure_time"],
+			as_dict=True,
+		)
+		if line and line.arrival_date == line.departure_date:      # a night line has no hours to give
+			arrival_time, departure_time = line.arrival_time, line.departure_time
 
 	nights = stay_nights(arrival, departure) or [getdate(arrival)]   # a short stay: its one date
 	rooms = _physical_rooms(property_name, room_type)
@@ -778,7 +796,9 @@ def get_assignable_rooms(
 	# says nothing about a stay beginning after they are due to leave, which
 	# their own inventory interval already covers.
 	business_date = getdate(get_property(property_name).business_date)
-	occupancy_matters = getdate(arrival) <= business_date
+	# A guest at the desk needs an empty room whatever the date of the hours, which between
+	# midnight and the night audit is the day after the business date.
+	occupancy_matters = taken_now or getdate(arrival) <= business_date
 
 	# Who is *actually* in a room, which neither of the two filters above can
 	# answer (HPMS-UAT-16.7.5-B01).
@@ -859,4 +879,9 @@ def get_assignable_rooms(
 
 		candidates.append(details)
 
-	return sorted(candidates, key=lambda row: row["room_number"] or "")
+	shared = (
+		{row.assigned_room for row in short_lines_on(property_name, arrival, room_type, exclude_line=exclude_line)}
+		if short
+		else set()
+	)
+	return sorted(candidates, key=lambda row: (row["name"] not in shared, row["room_number"] or ""))

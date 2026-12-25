@@ -5,6 +5,7 @@ reservation, which re-checks availability under a lock (HPMS-0.9.0).
 """
 
 import frappe
+from frappe.utils import getdate
 
 from hospitality_pms.services.availability import (
 	check_availability,
@@ -14,6 +15,7 @@ from hospitality_pms.services.availability import (
 from hospitality_pms.services.base import require_permission
 from hospitality_pms.services.exceptions import AvailabilityError
 from hospitality_pms.services.property import resolve_property
+from hospitality_pms.services.short_stay import check_short_availability, span
 
 ROOM_DOCTYPE = "Hotel Room"
 
@@ -134,14 +136,44 @@ def assignable_rooms(
 	property: str | None = None,
 	include_unready: int = 0,
 	exclude_line: str | None = None,
+	arrival_time: str | None = None,
+	departure_time: str | None = None,
+	stay: str | None = None,
+	check_in: int = 0,
+	walk_in: int = 0,
 ) -> list[dict]:
 	"""Specific rooms that can be assigned for the whole stay.
 
 	`exclude_line` is the reservation room line being assigned, so a line
 	re-picking a room is not shown a list that omits the room it already has.
+	`stay` is the guest changing room. A stay for part of a day is asked about
+	with its hours: the times given here, or those of the line or the stay.
+
+	`check_in`, `walk_in` and `stay` are for a guest at the desk, who needs an
+	empty room. A walk-in holds nothing yet, so its hours are counted first: a
+	booking that has no room yet still needs one of these.
 	"""
 	require_permission(ROOM_DOCTYPE, "read")
 	property_name = resolve_property(property)
+
+	if stay:
+		moving = frappe.db.get_value(
+			"Stay",
+			{"name": stay, "property": property_name},
+			["arrival_date", "departure_date", "arrival_time", "departure_time", "reservation_room_line"],
+			as_dict=True,
+		)
+		if moving:
+			exclude_line = moving.reservation_room_line
+			if moving.arrival_date == moving.departure_date:
+				# Its hours are on the calendar's day, which is not the business date after midnight.
+				arrival = departure = moving.arrival_date
+				arrival_time, departure_time = moving.arrival_time, moving.departure_time
+
+	walk_in = bool(int(walk_in or 0))
+	if walk_in and room_type and getdate(arrival) == getdate(departure):
+		start, end = span(arrival_time, departure_time)
+		check_short_availability(property_name, room_type, arrival, start, end)
 
 	return get_assignable_rooms(
 		property_name,
@@ -150,4 +182,8 @@ def assignable_rooms(
 		departure,
 		allow_unready_housekeeping=bool(int(include_unready or 0)),
 		exclude_line=exclude_line,
+		exclude_stay=stay or None,
+		arrival_time=arrival_time or None,
+		departure_time=departure_time or None,
+		taken_now=bool(stay or walk_in or int(check_in or 0)),
 	)

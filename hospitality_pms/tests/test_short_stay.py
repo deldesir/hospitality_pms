@@ -774,6 +774,113 @@ class TestShortStays(IntegrationTestCase):
 		held = short_stay.clashing_rooms(self.prop, tomorrow, tomorrow, arrival_time="09:00:00", departure_time="11:00:00")
 		self.assertEqual(held & set(rooms), {rooms[0]})
 
+	# -- a guest who comes before check-in time -----------------------------------------
+	# Check-in is at 14:00. A guest let in at nine is in the room through the morning's short stays.
+
+	def listed(self, room_type, **asked):
+		rows = availability_api.assignable_rooms(
+			**{"arrival": str(self.today), "departure": str(add_days(self.today, 1)), "room_type": room_type, "property": self.prop, "include_unready": 1, **asked}
+		)
+		return {row["name"] for row in rows}
+
+	def test_an_early_check_in_leaves_the_room_a_short_stay_holds(self):
+		"""Two rooms. The first is given to a stay from 11:00 to 13:00."""
+		room_type, rooms, night, day = self.own_type("EARA", 2)
+		booked = self.confirmed(room_type, day, arrival_time="11:00:00", departure_time="13:00:00")
+		reservation_service.assign_room(booked, self.line_of(booked)["name"], rooms[0], allow_unready=True)
+		guest = self.confirmed(room_type, night, departure=add_days(self.today, 1))
+		line = self.line_of(guest)["name"]
+
+		with clock(self.prop, self.today, "09:00"):
+			self.assertEqual(self.listed(room_type, exclude_line=line, check_in=1), {rooms[1]})
+			self.assertEqual(self.listed(room_type, walk_in=1), {rooms[1]})
+			self.assertEqual(self.listed(room_type, exclude_line=line), set(rooms))      # given ahead, for 14:00
+			self.turned_down(HospitalityPMSError, "during these hours", stay_service.check_in, guest, line, rooms[0], skip_id_check=True)
+			self.assertEqual(stay_service.check_in(guest, line, rooms[1], skip_id_check=True)["room"], rooms[1])
+			frappe.db.rollback()
+		with clock(self.prop, self.today, "13:00"):                                 # those hours are over
+			self.assertEqual(self.listed(room_type, exclude_line=line, check_in=1), set(rooms))
+			self.assertEqual(stay_service.check_in(guest, line, rooms[0], skip_id_check=True)["room"], rooms[0])
+			frappe.db.rollback()
+
+	def test_the_last_room_is_kept_for_the_short_stay_that_has_none(self):
+		"""One room, sold from 11:00 to 13:00 and then for the night. Nobody has been given it yet."""
+		room_type, rooms, night, day = self.own_type("EARB", 1)
+		booked = self.confirmed(room_type, day, arrival_time="11:00:00", departure_time="13:00:00")
+		guest = self.confirmed(room_type, night, departure=add_days(self.today, 1))
+		come = (stay_service.check_in, guest, self.line_of(guest)["name"], rooms[0])
+
+		with clock(self.prop, self.today, "09:00"):
+			self.turned_down(AvailabilityError, "kept until 14:00", *come, skip_id_check=True)
+			given = {"skip_id_check": True, "allow_overbooking": True, "overbooking_reason": "The owner's guest"}
+			self.world.fixtures.set_setting("enable_overbooking", 1)
+			self.turned_down(AvailabilityError, "kept until 14:00", *come, **given)             # the property's limit is 0
+			frappe.db.set_value("Property", self.prop, "overbooking_limit", 1)
+			frappe.clear_document_cache("Property", self.prop)
+			self.addCleanup(frappe.clear_document_cache, "Property", self.prop)
+			with self.assertRaisesRegex(HospitalityPMSError, "reason is required"):
+				stay_service.check_in(*come[1:], **{**given, "overbooking_reason": " "})
+			stay = stay_service.check_in(*come[1:], **given)["stay"]
+			log = frappe.get_all("Reservation Log", filters={"reservation": guest, "reason": "The owner's guest"}, pluck="details")
+			self.assertEqual(len(log), 1)
+			details = frappe.parse_json(log[0])
+			self.assertEqual((details["action"], details["stay"], details["overbooking_rooms"]), ("Early check-in", stay, 1))
+			frappe.db.rollback()
+			frappe.clear_document_cache("Property", self.prop)
+
+		self.cancelled(booked)
+		with clock(self.prop, self.today, "09:00"):
+			self.assertEqual(stay_service.check_in(*come[1:], skip_id_check=True)["room"], rooms[0])
+			frappe.db.rollback()
+
+	def test_a_walk_in_for_the_night_counts_the_morning(self):
+		"""One room, sold from 11:00 to 13:00. A guest at the desk at nine cannot have it before two."""
+		room_type, rooms, night, day = self.own_type("EARC", 1)
+		self.confirmed(room_type, day, arrival_time="11:00:00", departure_time="13:00:00")
+		guest = self.world.fixtures.guest("EarlyWalk")
+		frappe.db.commit()
+		tomorrow = add_days(self.today, 1)
+		walk_in = {"property_name": self.prop, "guest": guest, "departure_date": tomorrow, "room_type": room_type, "room": rooms[0], "rate_plan": night, "allow_unready_room": False}
+
+		with clock(self.prop, self.today, "09:00"):
+			self.turned_down(AvailabilityError, "kept until 14:00", self.listed, room_type, walk_in=1)
+			self.turned_down(AvailabilityError, "kept until 14:00", walk_in_service.create_walk_in, **walk_in)
+			self.assertFalse(frappe.db.exists("Reservation", {"guest": guest}))
+		with clock(self.prop, self.today, "13:30"):
+			self.assertEqual(self.listed(room_type, walk_in=1), {rooms[0]})
+			self.assertEqual(walk_in_service.create_walk_in(**walk_in)["room"], rooms[0])
+			frappe.db.rollback()
+
+	def test_a_house_without_short_stays_lets_an_early_guest_in(self):
+		"""Two rooms, one still taken by the guest who leaves at noon. No hours are sold, so none are counted."""
+		room_type, rooms, night, _day = self.own_type("EARD", 2)
+		tomorrow = add_days(self.today, 1)
+		self.in_house(self.confirmed(room_type, night, departure=tomorrow), rooms[0])
+		self.business_date(tomorrow)
+		self.confirmed(room_type, night, arrival=tomorrow, departure=add_days(tomorrow, 1))
+		guest = self.confirmed(room_type, night, arrival=tomorrow, departure=add_days(tomorrow, 1))
+
+		with clock(self.prop, tomorrow, "09:00"):
+			self.assertEqual(stay_service.check_in(guest, self.line_of(guest)["name"], rooms[1], skip_id_check=True)["room"], rooms[1])
+			frappe.db.rollback()
+
+	def test_the_last_morning_lists_the_rooms_free_until_check_out(self):
+		"""Three rooms. A guest leaves the first today, the second is kept for tonight, the third is sold from ten."""
+		room_type, rooms, night, day = self.own_type("EARE", 3)
+		tomorrow = add_days(self.today, 1)
+		stay = self.in_house(self.confirmed(room_type, night, departure=tomorrow), rooms[0])
+		self.business_date(tomorrow)
+		tonight = self.confirmed(room_type, night, arrival=tomorrow, departure=add_days(tomorrow, 1))
+		reservation_service.assign_room(tonight, self.line_of(tonight)["name"], rooms[1], allow_unready=True)
+		booked = self.confirmed(room_type, day, arrival=tomorrow, arrival_time="10:00:00", departure_time="13:00:00")
+		reservation_service.assign_room(booked, self.line_of(booked)["name"], rooms[2], allow_unready=True)
+		frappe.db.commit()
+
+		with clock(self.prop, tomorrow, "09:00"):
+			self.assertEqual(self.listed(room_type, arrival=str(tomorrow), departure=str(tomorrow), stay=stay), {rooms[1]})
+			self.assertEqual(stay_service.change_room(stay, rooms[1], "The shower leaks", allow_unready=True)["to_room"], rooms[1])
+			frappe.db.rollback()
+
 	# -- the stay ----------------------------------------------------------------
 
 	def test_check_in_charges_the_day_and_the_audit_leaves_it_alone(self):

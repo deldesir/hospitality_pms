@@ -12634,6 +12634,16 @@ msgstr "L'enregistrement de rapprochement de chaque tentative de comptabilisatio
 msgid "The request snapshot kept for reconciliation: what would have been sent to ERPNext for this attempt."
 msgstr "L'instantané de la requête conservé pour le rapprochement : ce qui aurait été envoyé à ERPNext pour cette tentative."
 
+#: hospitality_pms/services/short_stay.py
+#, python-brace-format
+msgid ""
+"The rooms of type {0} still free are kept until {1} for short stays already "
+"sold. Give a room of another type, or check the guest in from {1}."
+msgstr ""
+"Les chambres du type {0} encore libres sont gardées jusqu'à {1} pour des "
+"courts séjours déjà vendus. Donnez une chambre d'un autre type, ou faites "
+"entrer le client à partir de {1}."
+
 #: hospitality_pms/hospitality_services/doctype/kitchen_requisition/kitchen_requisition.py:40
 #: hospitality_pms/services/kitchen.py:75
 msgid "The source and destination warehouses must differ."

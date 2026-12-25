@@ -116,6 +116,27 @@
 
             <ErrorMessage :message="lineState(line).error" />
 
+            <!-- Offered once the server has kept the last room for another stay, to those who may give it. -->
+            <div
+              v-if="lineState(line).kept && canOverbook"
+              class="space-y-2 rounded border border-outline-amber-1 bg-surface-amber-1 p-3"
+            >
+              <FormControl
+                v-model="lineState(line).overbookChecked"
+                type="checkbox"
+                :label="t('page.check_in.overbook_checkbox')"
+              />
+              <template v-if="lineState(line).overbookChecked">
+                <FormControl
+                  v-model="lineState(line).overbookReason"
+                  type="textarea"
+                  rows="2"
+                  :label="t('page.check_in.overbook_reason')"
+                />
+                <p class="text-xs text-ink-gray-5">{{ t('page.check_in.overbook_note') }}</p>
+              </template>
+            </div>
+
             <Button
               variant="solid"
               :loading="lineState(line).busy"
@@ -152,7 +173,7 @@ import LoadingState from '@/components/states/LoadingState.vue'
 import { assignableRoomsResource } from '@/resources/availability'
 import { getGuestResource, hasField, alertSeverityTheme } from '@/resources/guests'
 import { reservationResource } from '@/resources/reservations'
-import { checkInResource, READINESS_OVERRIDE_ROLES } from '@/resources/stays'
+import { checkInResource, OVERBOOKING_ROLES, READINESS_OVERRIDE_ROLES } from '@/resources/stays'
 import { property } from '@/stores/property'
 import { session } from '@/stores/session'
 import { normaliseError } from '@/utils/errors'
@@ -170,6 +191,9 @@ const reservation = computed(() => detail.data?.reservation || null)
 const rooms = computed(() => detail.data?.rooms || [])
 const guestData = computed(() => guestDetail.data || null)
 const canOverride = computed(() => session.hasRole(READINESS_OVERRIDE_ROLES))
+const canOverbook = computed(
+  () => Number(property.active.value?.overbooking_limit || 0) > 0 && session.hasRole(OVERBOOKING_ROLES),
+)
 
 // One piece of state per room line, created lazily and kept for the life of
 // the page so a select choice or override tick survives a re-render.
@@ -184,6 +208,9 @@ function lineState(line) {
       assignable: resource,
       overrideChecked: false,
       overrideReason: '',
+      kept: false,
+      overbookChecked: false,
+      overbookReason: '',
       billingInstructions: '',
       busy: false,
       error: '',
@@ -226,6 +253,7 @@ function selectedRoomInfo(line) {
 function canCheckIn(line) {
   const state = lineState(line)
   if (!state.room || state.busy) return false
+  if (state.overbookChecked && !state.overbookReason.trim()) return false
 
   const info = selectedRoomInfo(line)
   if (!info || info.ready) return true
@@ -249,12 +277,15 @@ async function doCheckIn(line) {
       allow_unready_room: needsOverride ? 1 : 0,
       readiness_reason: needsOverride ? state.overrideReason.trim() : undefined,
       billing_instructions: state.billingInstructions.trim() || undefined,
+      allow_overbooking: state.overbookChecked ? 1 : undefined,
+      overbooking_reason: state.overbookChecked ? state.overbookReason.trim() : undefined,
     })
 
     await load()
     toast.success(t('page.check_in.success'))
   } catch (error) {
     state.error = normaliseError(error).message
+    state.kept = (error?.exc_type || error?.excType) === 'AvailabilityError'
   } finally {
     state.busy = false
   }

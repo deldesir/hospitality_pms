@@ -14,8 +14,15 @@ from hospitality_pms.services.availability import (
 )
 from hospitality_pms.services.base import require_permission
 from hospitality_pms.services.exceptions import AvailabilityError
-from hospitality_pms.services.property import resolve_property
-from hospitality_pms.services.short_stay import check_short_availability, span
+from hospitality_pms.services.property import get_business_date, get_local_now, resolve_property
+from hospitality_pms.services.short_stay import (
+	as_time,
+	check_early_arrival,
+	check_short_availability,
+	hours_before_check_in,
+	hours_before_the_night,
+	span,
+)
 
 ROOM_DOCTYPE = "Hotel Room"
 
@@ -151,7 +158,8 @@ def assignable_rooms(
 
 	`check_in`, `walk_in` and `stay` are for a guest at the desk, who needs an
 	empty room. A walk-in holds nothing yet, so its hours are counted first: a
-	booking that has no room yet still needs one of these.
+	booking that has no room yet still needs one of these. For nights these are
+	the hours from now to check-in time.
 	"""
 	require_permission(ROOM_DOCTYPE, "read")
 	property_name = resolve_property(property)
@@ -169,11 +177,23 @@ def assignable_rooms(
 				# Its hours are on the calendar's day, which is not the business date after midnight.
 				arrival = departure = moving.arrival_date
 				arrival_time, departure_time = moving.arrival_time, moving.departure_time
+			elif getdate(arrival) == getdate(departure):
+				# The last morning of a guest with nights, who needs the room until check-out time.
+				now, business_date = get_local_now(property_name), get_business_date(property_name)
+				hours = hours_before_the_night(property_name, moving.arrival_date, moving.departure_date, now, business_date)
+				if hours:
+					arrival_time, departure_time = as_time(hours.start), as_time(hours.end)
 
 	walk_in = bool(int(walk_in or 0))
-	if walk_in and room_type and getdate(arrival) == getdate(departure):
-		start, end = span(arrival_time, departure_time)
-		check_short_availability(property_name, room_type, arrival, start, end)
+	if walk_in and room_type:
+		if getdate(arrival) == getdate(departure):
+			start, end = span(arrival_time, departure_time)
+			check_short_availability(property_name, room_type, arrival, start, end)
+		else:
+			now, business_date = get_local_now(property_name), get_business_date(property_name)
+			hours = hours_before_check_in(property_name, arrival, departure, now, business_date)
+			if hours:
+				check_early_arrival(property_name, room_type, hours)
 
 	return get_assignable_rooms(
 		property_name,

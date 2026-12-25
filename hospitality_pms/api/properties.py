@@ -12,6 +12,7 @@ from hospitality_pms.services.booking_requests import properties_to_show
 from hospitality_pms.services.property import (
 	get_default_property,
 	get_permitted_properties,
+	get_settings,
 	require_property_access,
 )
 
@@ -34,6 +35,7 @@ CONTEXT_FIELDS = (
 	"check_out_time",
 	"rounding_precision",
 	"total_rooms",
+	"overbooking_limit",
 )
 
 
@@ -54,8 +56,11 @@ def get_property_context() -> dict:
 		order_by="property_name",
 	)
 	shown = properties_to_show(permitted)
+	overbooking = get_settings().enable_overbooking
 	for row in properties:
 		row["shows_booking_requests"] = int(row["name"] in shown)
+		if not overbooking:      # switched off for the whole system, whatever the property's limit
+			row["overbooking_limit"] = 0
 
 	return {
 		"properties": properties,

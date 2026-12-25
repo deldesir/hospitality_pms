@@ -118,13 +118,23 @@ def check_in(
 	skip_id_check: bool = False,
 	companions: list[dict] | None = None,
 	billing_instructions: str | None = None,
+	allow_overbooking: bool = False,
+	overbooking_reason: str | None = None,
 ) -> dict:
 	"""Check a reservation's room line into a specific room.
 
 	Returns the stay and folio it created. Safe to call twice: the second call
 	finds the line already checked in and refuses rather than creating a second
 	stay for the same guest.
+
+	A guest with nights who comes before check-in time is in the room from now on, so the short
+	stays sold until then are counted. `allow_overbooking` gives the last room all the same,
+	within the property's limit, with the authority and the reason any overbooking needs. It
+	never gives a room that a short stay holds by its number.
 	"""
+	# Authorised before anything is read or locked, so an override nobody may make costs nothing.
+	overbooking_reason = authorise_overbooking(overbooking_reason) if allow_overbooking else None
+
 	# Editing a booking and physically checking a guest in are different
 	# authorities. A Reservation Agent holds `Reservation.write` and, by the
 	# approved matrix, no `Stay.create` - and used to be able to check a guest
@@ -138,11 +148,22 @@ def check_in(
 	reservation_doc = lock_and_get_doc(reservation_service.RESERVATION_DOCTYPE, reservation)
 	reservation_doc.check_permission("write")
 
-	lock_document("Hotel Room", room)
-
 	line = next((row for row in reservation_doc.rooms if row.name == room_line), None)
 	if not line:
 		throw(_("Room line {0} does not belong to reservation {1}.").format(room_line, reservation))
+
+	# The type before the room, as everywhere, and only for a guest who comes early.
+	early = short_stay.hours_before_check_in(
+		reservation_doc.property,
+		line.arrival_date,
+		line.departure_date,
+		get_local_now(reservation_doc.property),
+		get_business_date(reservation_doc.property),
+	)
+	if early:
+		lock_room_type(reservation_doc.property, line.room_type)
+
+	lock_document("Hotel Room", room)
 
 	if frappe.db.exists(STAY_DOCTYPE, {"reservation_room_line": room_line, "stay_status": ("!=", CLOSED)}):
 		throw(
@@ -196,6 +217,26 @@ def check_in(
 	# so there is no date on which today's occupant is somebody else's problem.
 	room_service.assert_room_unoccupied(room, property_name=reservation_doc.property)
 
+	# The nights begin at check-in time, and `assign_room` below answers for them. Until then
+	# the room may be a short stay's, or the last one left for a short stay without a room.
+	early_check = None
+	if early:
+		if short_stay.is_room_sold(reservation_doc.property, room, early, exclude_line=room_line):
+			throw(
+				_("Room {0} is held by another stay during these hours. {1}").format(
+					room, _("Choose another room, or move the booking that already holds this one.")
+				),
+				exc=HospitalityPMSError,
+			)
+		early_check = short_stay.check_early_arrival(
+			reservation_doc.property,
+			line.room_type,
+			early,
+			exclude_line=room_line,
+			overbooking=cint(get_property(reservation_doc.property).overbooking_limit) if allow_overbooking else 0,
+			current=True,
+		)
+
 	# Assigning through the reservation service re-checks the clash, property and
 	# type rules. Run it even when the line was already assigned this room (RES-4):
 	# a pre-set assigned_room can arrive through the create payload, a channel
@@ -240,6 +281,9 @@ def check_in(
 			"special_requests": line.special_requests or reservation_doc.special_requests,
 		}
 	)
+
+	if early_check and early_check["min_available"] < 1 and overbooking_reason:
+		_log_overbooking_override(stay, [early_check], overbooking_reason, action="Early check-in")
 
 	for companion in companions or []:
 		stay.append("companions", companion)
@@ -991,8 +1035,8 @@ def add_note(stay: str, note: str, note_type: str = "Operational") -> str:
 	return stay
 
 
-def _log_overbooking_override(doc, checks: list[dict], reason: str, new_departure):
-	"""Record an oversell made through a stay extension.
+def _log_overbooking_override(doc, checks: list[dict], reason: str, new_departure=None, *, action: str = "Stay extended"):
+	"""Record an oversell made through a stay, extended or begun before check-in time.
 
 	Written to the Reservation Log rather than to a new DocType, because that
 	is where the booking's history already lives and where an auditor looking
@@ -1022,10 +1066,10 @@ def _log_overbooking_override(doc, checks: list[dict], reason: str, new_departur
 			"details": json.dumps(
 				{
 					**overbooking_evidence(checks, reason),
-					"action": "Stay extended",
+					"action": action,
 					"stay": doc.name,
 					"room": doc.room,
-					"new_departure": str(new_departure),
+					"new_departure": str(new_departure or doc.departure_date),
 					"business_date": str(get_business_date(doc.property)),
 				},
 				default=str,

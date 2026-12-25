@@ -249,6 +249,23 @@ function failing(it, message) {
   }
 }
 
+describe('the rooms of a guest who stays the night', () => {
+  it('are asked for from now, and say why none is left before check-in time', async () => {
+    const wrapper = await mountOperational(WalkIn)
+    await flush()
+    await wrapper.findAll('button').find((b) => b.text().includes('Standard')).trigger('click')
+    await flush()
+    expect(res.assignable.fetch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ arrival: BUSINESS_DATE, departure: '2026-08-09', walk_in: 1 }),
+    )
+
+    res.assignable.fetch.mockImplementation(failing(res.assignable, 'kept until 14:00 for short stays already sold'))
+    await wrapper.findAll('button').find((b) => b.text().includes('Standard')).trigger('click')
+    await flush()
+    expect(wrapper.text()).toContain('kept until 14:00')
+  })
+})
+
 describe('the price and the rooms of a stay by the hour', () => {
   const next = (wrapper) => wrapper.findAll('button').find((button) => button.text() === 'Next')
   const timeTo = async (wrapper, value) => {

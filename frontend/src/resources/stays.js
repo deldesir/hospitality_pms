@@ -91,6 +91,17 @@ export const STAY_OPERATION_ROLES = [
   'System Manager',
 ]
 
+/** Roles the server accepts for selling a room beyond the count. Mirrored only to offer the control. */
+export const OVERBOOKING_ROLES = [
+  'Revenue Manager',
+  'Reservation Manager',
+  'Front Office Manager',
+  'Hotel Manager',
+  'General Manager',
+  'Hospitality Administrator',
+  'System Manager',
+]
+
 /**
  * Roles the server accepts for a Vacant Dirty (unready room) check-in
  * override. Mirrored here only to decide whether to bother showing the

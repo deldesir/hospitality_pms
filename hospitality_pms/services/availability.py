@@ -72,7 +72,7 @@ from frappe.utils import add_days, getdate
 
 from hospitality_pms.services.base import lock_documents, require_role
 from hospitality_pms.services.exceptions import AvailabilityError, OverbookingError, throw
-from hospitality_pms.services.property import get_property, get_settings
+from hospitality_pms.services.property import get_local_now, get_property, get_settings
 from hospitality_pms.services.rooms import BLOCKING_INVENTORY, BLOCKING_MAINTENANCE
 
 ROOM_DOCTYPE = "Hotel Room"
@@ -770,7 +770,8 @@ def get_assignable_rooms(
 	caller, or from the line being placed. Its list begins with the rooms other
 	short stays use that day, so that whole rooms are left for the nights.
 
-	`taken_now` is for a guest who goes into the room at once: it has to be empty.
+	`taken_now` is for a guest who goes into the room at once: it has to be empty, and free
+	from now to check-in time as well when the stay is for nights.
 	"""
 	from hospitality_pms.services.rooms import (
 		OCCUPIED_STATES,
@@ -799,6 +800,12 @@ def get_assignable_rooms(
 	# says nothing about a stay beginning after they are due to leave, which
 	# their own inventory interval already covers.
 	business_date = getdate(get_property(property_name).business_date)
+	if taken_now and not short:
+		from hospitality_pms.services.short_stay import hours_before_check_in, rooms_sold_within
+
+		hours = hours_before_check_in(property_name, arrival, departure, get_local_now(property_name), business_date)
+		if hours:
+			promised |= rooms_sold_within(property_name, hours, exclude_line=exclude_line)
 	# A guest at the desk needs an empty room whatever the date of the hours, which between
 	# midnight and the night audit is the day after the business date.
 	occupancy_matters = taken_now or getdate(arrival) <= business_date

@@ -805,7 +805,6 @@ async function loadRooms() {
         departure: day,
         arrival_time: draft.arrival_time || undefined,
         departure_time: quote.data?.departure_time || draft.departure_time || undefined,
-        walk_in: 1,
       }
     : { arrival: businessDate.value, departure: draft.departure_date }
 
@@ -813,6 +812,7 @@ async function loadRooms() {
     property: property.activeName.value,
     room_type: draft.room_type,
     ...hours,
+    walk_in: 1,
     include_unready: draft.allow_unready ? 1 : 0,
   }).catch(ignoreRejection)
 

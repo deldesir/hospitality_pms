@@ -98,6 +98,8 @@ def check_in(
 	allow_unready_room: int = 0,
 	readiness_reason: str | None = None,
 	billing_instructions: str | None = None,
+	allow_overbooking: int = 0,
+	overbooking_reason: str | None = None,
 ) -> dict:
 	"""Check a reservation room line into a room.
 
@@ -116,6 +118,8 @@ def check_in(
 		allow_unready_room=bool(int(allow_unready_room or 0)),
 		readiness_reason=readiness_reason,
 		billing_instructions=billing_instructions,
+		allow_overbooking=bool(int(allow_overbooking or 0)),
+		overbooking_reason=overbooking_reason,
 	)
 
 

@@ -12629,6 +12629,13 @@ msgstr ""
 msgid "The request snapshot kept for reconciliation: what would have been sent to ERPNext for this attempt."
 msgstr ""
 
+#: hospitality_pms/services/short_stay.py
+#, python-brace-format
+msgid ""
+"The rooms of type {0} still free are kept until {1} for short stays already "
+"sold. Give a room of another type, or check the guest in from {1}."
+msgstr ""
+
 #: hospitality_pms/hospitality_services/doctype/kitchen_requisition/kitchen_requisition.py:40
 #: hospitality_pms/services/kitchen.py:75
 msgid "The source and destination warehouses must differ."

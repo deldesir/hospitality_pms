@@ -343,6 +343,7 @@ def check_short_availability(
 	beside=(),
 	overbooking: int = 0,
 	cleaned_after: bool = True,
+	refusal: str | None = None,
 ) -> dict:
 	"""Raise unless `rooms` of `room_type` are free on `date` between the two times.
 
@@ -351,6 +352,7 @@ def check_short_availability(
 	`overbooking` is the number of rooms a caller with that authority may sell beyond the count.
 	`cleaned_after` is False for the hours of a guest with nights, where `end` is the house's
 	own check-in or check-out time: the next stay may begin then, as it does after any night.
+	`refusal` is the sentence for a caller whose guest asked for no hours.
 
 	Same contract as `availability.check_availability`: a caller about to commit inventory
 	holds the room-type lock and passes `current=True`.
@@ -393,12 +395,13 @@ def check_short_availability(
 	available = sellable - taken
 	if available + overbooking < rooms:
 		throw(
-			_("Only {0} room(s) of type {1} are free on {2} between {3} and {4}; {5} requested.").format(
+			refusal
+			or _("Only {0} room(s) of type {1} are free on {2} between {3} and {4}; {5} requested.").format(
 				max(available, 0), room_type, date, as_time(start)[:5], as_time(end)[:5], rooms
 			),
 			exc=AvailabilityError,
 		)
-	return {"room_type": room_type, "rooms": rooms, "min_available": available, "overbooking_limit": 0}
+	return {"room_type": room_type, "rooms": rooms, "min_available": available, "overbooking_limit": overbooking}
 
 
 def check_turnover_hours(property_name: str, room_type: str, day, rooms: int = 1, *, exclude_line=None, overbooking: int = 0):
@@ -433,12 +436,59 @@ def hours_before_the_night(property_name: str, arrival, departure, now: dt.datet
 	return frappe._dict(day=day, start=start, end=end) if start < end else None
 
 
+def hours_before_check_in(property_name: str, arrival, departure, now: dt.datetime, business_date):
+	"""The hours of `hours_before_the_night` for a guest who takes the room on the arrival date.
+
+	None once check-in time has come. A guest who comes on a later date than the booking's finds
+	the room held for them all day, by the nights already sold.
+	"""
+	hours = hours_before_the_night(property_name, arrival, departure, now, business_date)
+	return hours if hours and hours.day == getdate(arrival) else None
+
+
 def is_room_sold(property_name: str, room: str, hours, *, exclude_line: str | None = None) -> bool:
 	"""Whether a short stay has this room within `hours`. The caller holds the room's lock, and
 	only the lines that name the room are read."""
 	return bool(_short_rivals(
 		property_name, hours.day, hours.start, hours.end, assigned_room=room, exclude_line=exclude_line, current=True
 	))
+
+
+def rooms_sold_within(property_name: str, hours, *, exclude_line: str | None = None) -> set[str]:
+	"""The rooms short stays have within `hours`, for a list. `is_room_sold` decides."""
+	rivals = _short_rivals(property_name, hours.day, hours.start, hours.end, exclude_line=exclude_line)
+	return {row.assigned_room for row in rivals if row.assigned_room}
+
+
+def check_early_arrival(
+	property_name: str, room_type: str, hours, *, exclude_line: str | None = None, overbooking: int = 0, current: bool = False
+) -> dict | None:
+	"""Raise when a guest who takes a room before check-in time leaves none to a short stay.
+
+	Only the short stays that still have no room can lose theirs this way: the others hold a room
+	by its name, which `is_room_sold` answers for. Without one of them nothing is counted, so a
+	house that sells nights alone never refuses a guest who comes early. The caller about to give
+	the room holds the room-type lock and passes `current=True`.
+	"""
+	rivals = _short_rivals(
+		property_name, hours.day, hours.start, hours.end, room_type, exclude_line=exclude_line, current=current
+	)
+	if all(row.assigned_room for row in rivals):
+		return None
+	return check_short_availability(
+		property_name,
+		room_type,
+		hours.day,
+		hours.start,
+		hours.end,
+		exclude_line=exclude_line,
+		current=current,
+		overbooking=overbooking,
+		refusal=_(
+			"The rooms of type {0} still free are kept until {1} for short stays already sold. "
+			"Give a room of another type, or check the guest in from {1}."
+		).format(room_type, as_time(hours.end)[:5]),
+	)
 
 
 def _short_rivals(property_name, date, start: int, end: int, room_type=None, beside=(), cleaned_after=True, **kwargs) -> list:

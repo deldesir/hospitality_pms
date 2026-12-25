@@ -37,6 +37,7 @@
   "business_date",
   "check_in_time",
   "check_out_time",
+  "cleaning_minutes",
   "operations_col",
   "overbooking_limit",
   "allow_vacant_dirty_check_in",
@@ -239,6 +240,14 @@
    "reqd": 1
   },
   {
+   "default": "0",
+   "description": "Kept free between two day-use or hourly stays in the same room.",
+   "fieldname": "cleaning_minutes",
+   "fieldtype": "Int",
+   "label": "Cleaning Between Short Stays (Minutes)",
+   "non_negative": 1
+  },
+  {
    "fieldname": "operations_col",
    "fieldtype": "Column Break"
   },
@@ -347,7 +356,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-08 17:18:53.290335",
+ "modified": "2026-12-25 08:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hospitality Setup",
  "name": "Property",

@@ -137,7 +137,7 @@ def short_lines_on(
 	Each row carries `start` and `end`, its hours in minutes of `date`. A stay that began the
 	day before and ends after midnight is there too, with a `start` below zero.
 	"""
-	from hospitality_pms.services.short_stay import DAY, span
+	from hospitality_pms.services.short_stay import on_day
 
 	if not frappe.db.table_exists(RESERVATION_ROOM_DOCTYPE) or not frappe.db.has_column(RESERVATION_ROOM_DOCTYPE, "arrival_time"):
 		return []
@@ -155,47 +155,48 @@ def short_lines_on(
 		filters["parent"] = ("!=", exclude_reservation)
 	if exclude_line:
 		filters["name"] = ("!=", exclude_line)
-	fields = ["name", "parent", "room_type", "rooms", "arrival_date", "departure_date", "arrival_time", "departure_time", "assigned_room"]
+	fields = ["name", "room_type", "rooms", "arrival_date", "departure_date", "arrival_time", "departure_time", "assigned_room"]
 	if current:
 		rows = frappe.db.get_values(RESERVATION_ROOM_DOCTYPE, filters, fields, as_dict=True, order_by=None, for_update=True) or []
 	else:
 		rows = frappe.get_all(RESERVATION_ROOM_DOCTYPE, filters=filters, fields=fields, limit_page_length=0)
-
-	touching = []
-	for row in rows:
-		if getdate(row.arrival_date) != getdate(row.departure_date):
-			continue                                              # a night between the two dates
-		shift = 0 if getdate(row.arrival_date) == date else DAY
-		row.start, row.end = (edge - shift for edge in span(row.arrival_time, row.departure_time))
-		if row.end > 0:
-			touching.append(row)
-	return touching
+	return on_day(rows, date)
 
 
-def _short_held_by_night(property_name: str, nights: list, room_type, exclude_reservation, current) -> dict:
+def _short_held_by_night(property_name: str, nights: list, room_type, exclude_reservation, current, beside=()) -> dict:
 	"""Rooms short stays hold against overnight guests, per night.
 
 	A night runs from check-in time to check-out time the next day, and holds its room for
 	all of it: the hours that run past check-in time on its date count, and so do those that
 	begin before check-out time the morning after. When the guest stays on, the room is not
 	given back at check-out time, so hours count until check-in time that day too.
+
+	The short stays of a night follow one another where they can, so they hold the rooms
+	`short_stay.rooms_for` gives them. One that begins within the cleaning time after check-in
+	is read with the night before too, since it cannot follow one that ends at check-in. `beside` holds lines of the booking being checked.
 	"""
-	from hospitality_pms.services.short_stay import house_hours
+	from hospitality_pms.services.short_stay import DAY, cleaning_minutes, house_hours, on_day, rooms_for
 
 	held = defaultdict(lambda: defaultdict(int))
 	if not nights:
 		return held
 	check_in, check_out = house_hours(property_name)
+	cleaning = cleaning_minutes(property_name)
 	by_date = {
 		date: short_lines_on(property_name, date, room_type, exclude_reservation=exclude_reservation, current=current)
+		+ on_day(beside, date)
 		for date in (*nights, nights[-1] + timedelta(days=1))
 	}
 	for night in nights:
-		until = check_out if night == nights[-1] else check_in
-		holding = {row.name: row for row in by_date[night] if row.end > check_in}
-		holding.update({row.name: row for row in by_date[night + timedelta(days=1)] if row.start < until})
-		for row in holding.values():
-			held[night][row.room_type] += int(row.rooms or 1)
+		until = DAY + (check_out if night == nights[-1] else check_in + cleaning)
+		holding = defaultdict(dict)
+		for shift, date in ((0, night), (DAY, night + timedelta(days=1))):
+			for row in by_date[date]:
+				start, end = row.start + shift, row.end + shift            # in minutes of the night's date
+				if end > check_in and start < until:
+					holding[row.room_type][row.name] = frappe._dict(row, start=start, end=end)
+		for type_name, rows in holding.items():
+			held[night][type_name] = rooms_for(rows.values(), cleaning)
 	return held
 
 
@@ -359,6 +360,7 @@ def get_availability(
 	exclude_reservation: str | None = None,
 	*,
 	current: bool = False,
+	beside=(),
 ) -> dict:
 	"""Availability per night, per room type.
 
@@ -380,7 +382,8 @@ def get_availability(
 
 	`current` is passed straight to `_sold_by_night`: leave it alone for anything
 	a screen renders, set it for a caller that is about to commit inventory under
-	a lock (see the module docstring).
+	a lock (see the module docstring). `beside` holds the short lines of the booking
+	being checked, which hold nothing yet and need their rooms too.
 	"""
 	nights = nights_between(arrival, departure)
 	rooms = _physical_rooms(property_name, room_type)
@@ -389,7 +392,7 @@ def get_availability(
 	blocks = _blocks(property_name, arrival, departure, room_type)
 	rooms_blocked, quantity_blocked = _blocked_by_night(blocks, nights, rooms_by_name)
 	sold = _sold_by_night(property_name, nights, room_type, exclude_reservation, current=current)
-	short_held = _short_held_by_night(property_name, nights, room_type, exclude_reservation, current)
+	short_held = _short_held_by_night(property_name, nights, room_type, exclude_reservation, current, beside)
 
 	overbooking = int(get_property(property_name).overbooking_limit or 0)
 
@@ -633,6 +636,7 @@ def check_demand(
 					exclude_reservation=exclude_reservation,
 					exclude_line=line.name,
 					current=current,
+					beside=[other for other in short_lines if other is not line],
 				)
 			)
 
@@ -646,6 +650,7 @@ def check_demand(
 			room_type,
 			exclude_reservation=exclude_reservation,
 			current=current,
+			beside=short_lines,
 		)
 		bucket = availability["room_types"].get(room_type)
 

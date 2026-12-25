@@ -40,10 +40,10 @@ in — you will see the real reservation number or date on screen.
 | 2 | Set your date range, Rooms = 1, and search. | One card per room type, each showing a headline available figure and the party size the type takes. |
 | 3 | Expand the per-night table under a room type. | A row per night showing **Sellable**, **Blocked**, **Sold** and **Available**. |
 | 4 | Check the arithmetic on any night. | Available = Sellable − Blocked − Sold. |
-| 5 | Compare the headline figure to the per-night rows. | The headline equals the **lowest** Available across the nights — a room type is only as bookable as its tightest night. |
+| 5 | Compare the headline figure to the per-night rows. | The headline equals the **lowest** Available across the nights, unless the card says that a booking has to change room, or that no room is free for all the nights. |
 | 6 | Search with Adults set above the room type's max occupancy. | That room type is shown as not fitting the party, rather than silently offered. |
 
-**Pass criteria:** The arithmetic is internally consistent, the headline is the minimum across nights, and an over-sized party is refused rather than sold.
+**Pass criteria:** The arithmetic is internally consistent, the headline is the minimum across nights or the card says why it differs, and an over-sized party is refused rather than sold.
 
 | Result | Severity observed | Tester | Date |
 |---|---|---|---|

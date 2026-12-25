@@ -105,6 +105,18 @@ export const property = {
   }),
 
   /**
+   * The present, in milliseconds, renewed by the shared clock.
+   *
+   * For one use: saying that an instant the server sent has passed. No figure
+   * is posted, filtered or defaulted from it.
+   */
+  now: computed(() => {
+    void state.clockTick
+
+    return Date.now()
+  }),
+
+  /**
    * How many days the operating day is behind the property's calendar day.
    *
    * Zero on a property whose audit ran, and this is a *report* of the gap, not

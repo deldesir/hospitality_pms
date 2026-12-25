@@ -14,7 +14,7 @@
  * must survive as one dated footer line, because in this release a duty manager
  * has nowhere else to read them.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 import { flush, mountOperational, OPERATIONAL_ROUTES, resetStores, stubProperty, stubSession } from '../helpers'
@@ -966,5 +966,28 @@ describe('Command Center loading, failure and a quiet property', () => {
     expect(wrapper.text()).toContain('No rooms have been set up for this property yet.')
     expect(wrapper.text()).not.toContain('NaN')
     expect(wrapper.text()).not.toContain('undefined')
+  })
+})
+
+describe('short stays past their hour', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('counts them and opens the board on them', async () => {
+    vi.setSystemTime(new Date('2026-08-08T12:00:00Z'))
+    const ends = (key, ends_at) => inHouseRow({ key, name: key, stay: key, ends_at })
+    // 15:00 in Doha, on the hour of the first; the second has an hour left.
+    inHouse.data.stays = [ends('A', '2026-08-08T15:00:00+03:00'), ends('B', '2026-08-08T16:00:00+03:00'), ends('C', null)]
+    const wrapper = await mountDashboard()
+    const card = panel(wrapper, 'Front Desk Today').findAll('a').find((anchor) => anchor.text().includes('Time is up'))
+
+    expect(card.text()).toContain('Time is up1')
+    expect(card.attributes('href')).toBe('/in-house?filter=time_up')
+  })
+
+  it('has no such card in a house without short stays', async () => {
+    inHouse.data.stays = [inHouseRow({ ends_at: null })]
+    const wrapper = await mountDashboard()
+
+    expect(panel(wrapper, 'Front Desk Today').text()).not.toContain('Time is up')
   })
 })

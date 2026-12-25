@@ -109,6 +109,13 @@
           />
         </template>
 
+        <!-- The hour a short stay ends, and a mark once it has. A stay by the night
+             shows its date alone. -->
+        <template #cell:departure_date="{ row }">
+          <span>{{ departureText(row) }}</span>
+          <Badge v-if="timeIsUp(row)" class="ms-1" theme="red" variant="subtle" :label="t('page.in_house.time_up')" />
+        </template>
+
         <template #cell:room_type="{ row }">{{ row.room_type_name || row.room_type }}</template>
 
         <template #cell:pax="{ row }">{{ row.adults }}A {{ row.children }}C</template>
@@ -253,7 +260,7 @@
 <script setup>
 import { Badge, Button, FeatherIcon, FormControl } from 'frappe-ui'
 import { computed, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 import ChangeRoomDialog from '@/components/ChangeRoomDialog.vue'
 import ExtendStayDialog from '@/components/ExtendStayDialog.vue'
@@ -267,16 +274,16 @@ import MoneyDisplay from '@/components/operational/MoneyDisplay.vue'
 import OperationalDataTable from '@/components/operational/OperationalDataTable.vue'
 import ErrorState from '@/components/states/ErrorState.vue'
 import { hasField, vipStatusTheme } from '@/resources/guests'
-import { STAY_OPERATION_ROLES, inHouseResource, stayStatusTheme } from '@/resources/stays'
+import { STAY_OPERATION_ROLES, departureText, inHouseResource, isTimeUp, stayStatusTheme } from '@/resources/stays'
 import { property } from '@/stores/property'
 import { session } from '@/stores/session'
 import { formatDate } from '@/utils/format'
 import { t } from '@/utils/i18n'
 
+const route = useRoute()
 const router = useRouter()
 const board = inHouseResource()
 
-const filter = ref('all')
 const search = ref('')
 
 const drawerOpen = ref(false)
@@ -312,10 +319,17 @@ const FILTERS = {
   all: () => true,
   in_house: (row) => row.stay_status === 'In House',
   due_out: (row) => row.stay_status === DUE_OUT,
+  time_up: timeIsUp,
 }
 
+// A dashboard counter opens the board on its own filter.
+const filter = ref(route.query.filter in FILTERS ? route.query.filter : 'all')
+
+// The short stays past their hour are offered where there are short stays.
 const filterOptions = computed(() =>
-  Object.keys(FILTERS).map((value) => ({ label: t(`page.in_house.filter.${value}`), value })),
+  Object.keys(FILTERS)
+    .filter((value) => value !== 'time_up' || filter.value === value || stays.value.some((row) => row.ends_at))
+    .map((value) => ({ label: t(`page.in_house.filter.${value}`), value })),
 )
 
 const columns = computed(() => [
@@ -398,12 +412,17 @@ const detailItems = computed(() => {
     { label: t('page.in_house.reservation'), value: row.reservation || '—' },
     { label: t('page.in_house.room_type'), value: row.room_type_name || row.room_type || '—' },
     { label: t('page.reservations.arrival'), value: formatDate(row.arrival_date) },
-    { label: t('page.reservations.departure'), value: formatDate(row.departure_date) },
+    { label: t('page.reservations.departure'), value: departureText(row) },
     { label: t('page.in_house.nights'), value: String(row.nights ?? '') },
     { label: t('page.in_house.pax'), value: `${row.adults}A ${row.children}C` },
     { label: t('page.in_house.folio'), value: row.folio || '—' },
   ]
 })
+
+/** Whether this row is a short stay whose hours have ended. */
+function timeIsUp(row) {
+  return isTimeUp(row, property.now.value)
+}
 
 /** The door number where the row has one; the room docname otherwise. */
 function roomLabel(row) {

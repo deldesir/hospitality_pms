@@ -13,7 +13,9 @@
  * - `is_blacklisted` absent means "not disclosed", so no negative is rendered;
  * - `id_verified` is an exception display, never a column of ticks.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { property } from '@/stores/property'
 
 import { flush, mountOperational, resetStores, stubProperty, stubSession, testRouter } from '../helpers'
 
@@ -524,5 +526,61 @@ describe('In-house quick actions', () => {
     expect(panel.textContent).toContain('Deluxe')
     expect(panel.textContent).toContain('250.00')
     expect(panel.textContent).toContain('Balance due')
+  })
+})
+
+/** A two-hour stay sold at 23:00 at the Doha desk, and one by the night. */
+describe('the end of a short stay on the board', () => {
+  const short = (overrides = {}) =>
+    row({ stay_kind: 'Hourly', arrival_date: '2026-08-08', departure_date: '2026-08-08', nights: 0, ends_at: '2026-08-09T01:00:00+03:00', ...overrides })
+  const night = () => row({ name: 'S2', guest_name: 'Omar Nasser', room_number: '102', ends_at: null, stay_kind: 'Night' })
+
+  afterEach(() => vi.useRealTimers())
+
+  /** 01:00 in Doha is 22:00 UTC the day before. */
+  function at(utc) {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(utc))
+    property.state.clockTick += 1
+  }
+
+  it('shows the date and hour it ends on the property clock', async () => {
+    at('2026-08-08T21:59:00Z')
+    board.data = boardData([short(), night()])
+    const wrapper = await mountOperational(InHouse)
+
+    expect(bodyText(wrapper)).toContain('09 Aug 2026 01:00')
+    expect(bodyText(wrapper)).toContain('10 Aug 2026')
+    expect(bodyText(wrapper)).not.toContain('Time is up')
+  })
+
+  it('marks it once the hour has come, without a reload', async () => {
+    at('2026-08-08T21:59:00Z')
+    board.data = boardData([short(), night()])
+    const wrapper = await mountOperational(InHouse)
+
+    at('2026-08-08T22:00:00Z')
+    await flush(wrapper)
+
+    expect(bodyText(wrapper).match(/Time is up/g)).toHaveLength(1)
+    expect(board.fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens on the stays past their hour when the dashboard asks for them', async () => {
+    at('2026-08-08T23:00:00Z')
+    board.data = boardData([short(), night()])
+    const router = testRouter()
+    await router.push({ name: 'InHouse', query: { filter: 'time_up' } })
+    const wrapper = await mountOperational(InHouse, { router })
+
+    expect(bodyText(wrapper)).toContain('Layla Haddad')
+    expect(bodyText(wrapper)).not.toContain('Omar Nasser')
+  })
+
+  it('offers that filter only where there are short stays', async () => {
+    board.data = boardData([night()])
+    const wrapper = await mountOperational(InHouse)
+
+    expect(wrapper.text()).not.toContain('Time is up')
   })
 })

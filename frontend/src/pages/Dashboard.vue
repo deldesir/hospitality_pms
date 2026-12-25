@@ -303,7 +303,7 @@ import {
 } from '@/resources/frontOffice'
 import { nightAuditCurrentResource } from '@/resources/nightAudit'
 import { roomRackResource } from '@/resources/rooms'
-import { inHouseResource } from '@/resources/stays'
+import { inHouseResource, isTimeUp } from '@/resources/stays'
 import { visibleNavigation } from '@/router/navigation'
 import { property } from '@/stores/property'
 import { session } from '@/stores/session'
@@ -339,6 +339,7 @@ const workload = computed(() => dashboard.data?.workload || {})
 const arrivalRows = computed(() => arrivals.data?.rows || [])
 const departureRows = computed(() => departures.data?.rows || [])
 const inHouseRows = computed(() => inHouse.data?.stays || [])
+const shortStays = computed(() => inHouseRows.value.filter((row) => row.ends_at))
 
 /** Every room of the property, flat: the attention queue ranks across the house. */
 const rackRooms = computed(() =>
@@ -563,6 +564,23 @@ const frontDeskTiles = computed(() => {
       actionClass: 'bg-violet-50 text-violet-700',
       to: inHouseTo,
     },
+    // Only a house with short stays in it has hours to watch.
+    ...(shortStays.value.length
+      ? [
+          {
+            key: 'time_up',
+            label: t('page.dashboard.time_up'),
+            value: shortStays.value.filter((row) => isTimeUp(row, property.now.value)).length,
+            hint: t('page.dashboard.hint.time_up'),
+            icon: 'bell',
+            iconClass: 'bg-red-50 text-red-600',
+            actionLabel: t('page.dashboard.action.view_in_house'),
+            actionIcon: 'users',
+            actionClass: 'bg-red-50 text-red-700',
+            to: { name: 'InHouse', query: { filter: 'time_up' } },
+          },
+        ]
+      : []),
     {
       // What can be sold this minute: the server's own `assignable`, which has
       // already applied all four status dimensions.

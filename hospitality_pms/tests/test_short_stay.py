@@ -10,12 +10,17 @@ its plan, a short plan never sells nights, and a short stay cannot be extended i
 stay may end after midnight: it holds the room until then, and its charge stays on its arrival.
 """
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, getdate
 
+from hospitality_pms.api import stays as stays_api
 from hospitality_pms.services import checkout as checkout_service
 from hospitality_pms.services import folio as folio_service
+from hospitality_pms.services import front_office as front_office_service
 from hospitality_pms.services import night_audit as night_audit_service
 from hospitality_pms.services import reservations as reservation_service
 from hospitality_pms.services import short_stay
@@ -445,6 +450,21 @@ class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Stay", late.name, "stay_status"), "Checked Out")
 		self.assertAlmostEqual(flt(frappe.db.get_value("Guest Folio", late.folio, "balance")), 0.0)
 		self.charged_once(late, sold_on)
+
+	def test_the_boards_say_when_the_hours_end(self):
+		"""The instant is on the property's own clock, the next day when the hours pass midnight."""
+		sold_on = self.world.business_date
+		late = self.walk_in(self.world.rooms[2], "23:00:00")
+		night = self.world.check_in_guest(3)
+		zone = frappe.db.get_value("Property", self.world.property, "time_zone")
+		expected = datetime.fromisoformat(f"{add_days(sold_on, 1)}T01:00:00").replace(tzinfo=ZoneInfo(zone))
+
+		rows = {row["stay"]: row for row in front_office_service.get_in_house_board(self.world.property)["rows"]}
+		self.assertEqual(datetime.fromisoformat(rows[late.name]["ends_at"]), expected)
+		self.assertTrue(rows[late.name]["ends_at"].startswith(f"{add_days(sold_on, 1)}T01:00:00"))
+		self.assertIsNone(rows[night["stay"]]["ends_at"])
+		self.assertEqual(stays_api.get_stay(late.name)["stay"]["ends_at"], rows[late.name]["ends_at"])
+		self.assertIsNone(stays_api.get_stay(night["stay"])["stay"]["ends_at"])
 
 	def charged_once(self, stay, sold_on):
 		charges = frappe.get_all("Folio Charge", filters={"parent": stay.folio}, fields=["charge_type", "amount", "business_date", "description"])

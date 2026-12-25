@@ -33,10 +33,11 @@ checkout, guest records, posting) is left to the services that own it.
 """
 
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt, getdate
+from frappe.utils import cint, flt, get_system_timezone, getdate
 
 from hospitality_pms.services.availability import (
 	HOLDING_RESERVATION_STATES,
@@ -102,6 +103,20 @@ def span(arrival_time, departure_time) -> tuple[int, int]:
 def ends_next_day(line) -> bool:
 	"""Whether a line's or stay's hours run past midnight."""
 	return line.get("stay_kind") == HOURLY and span(line.get("arrival_time"), line.get("departure_time"))[1] > DAY
+
+
+def ends_at(stay, time_zone: str | None) -> str | None:
+	"""The instant a day-use or hourly stay ends, on the property's clock; None for nights.
+
+	ISO with its offset, so a screen shows its date and time as they are written and compares
+	it with the present without knowing the property's zone.
+	"""
+	if stay.get("stay_kind") not in SHORT_KINDS or minutes(stay.get("departure_time")) is None:
+		return None
+	_start, end = span(stay.get("arrival_time"), stay.get("departure_time"))
+	day = dt.datetime.combine(getdate(stay.get("departure_date")), dt.time.min)
+	wall = day + dt.timedelta(minutes=end)
+	return wall.replace(tzinfo=ZoneInfo(time_zone or get_system_timezone())).isoformat()
 
 
 def plan_kind(rate_plan: str | None) -> str:

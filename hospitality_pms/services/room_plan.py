@@ -14,6 +14,7 @@ What may move
 * A stay whose room was given ahead keeps it when a plan allows it. Otherwise the plan moves as few
   of them as it can, and `changes` names them, each after the one that leaves the room it takes.
   Two stays that would have to swap are no plan, since a desk gives one room at a time.
+  In a house too large to try every way, the plan found may change more rooms than it needs.
 
 What the answer means
 ---------------------
@@ -327,13 +328,53 @@ class _Search:
 			if changes is not None:
 				return changes
 			self.start_again()
-		if len(self.waiting) > MOST_WAITING:
-			raise _GivenUp
-		ahead = sum(piece.movable for taken in self.taken.values() for piece in taken)
-		for moves in [*(few for few in FEW_CHANGES if few < ahead), ahead]:
-			if self.place(self.waiting, moves):
-				return self.in_order()
+		before = dict(self.taken)
+		try:
+			if len(self.waiting) > MOST_WAITING:
+				raise _GivenUp
+			ahead = sum(piece.movable for piece in self.given)
+			for moves in [*(few for few in FEW_CHANGES if few < ahead), ahead]:
+				if self.place(self.waiting, moves):
+					return self.in_order()
+		except _GivenUp:
+			self.left = BUDGET
+			changes = self.one_pass(before)
+			if changes is None:
+				raise
+			return changes
 		return None
+
+	def one_pass(self, before) -> list | None:
+		"""A plan for a house too large to try them all: each stay once, in the order they begin.
+
+		It takes its own room, or the free one that is given ahead to the fewest others. The changes
+		are ones a desk can make, though fewer might do. None says nothing about the house.
+		"""
+		ahead = [piece for taken in before.values() for piece in taken if piece.movable]
+		for room, taken in before.items():
+			self.put(room, [piece for piece in taken if not piece.movable])
+		own = {room: [piece for piece in taken if piece.movable] for room, taken in before.items()}
+		self.moved = set()
+		for piece in sorted([*self.waiting, *ahead], key=lambda piece: (piece.only is None, piece.first, piece.start, -piece.last)):
+			best = None
+			for room in [piece.only] if piece.only else self.rooms:
+				self.spend(1 + len(own[room]))
+				if self.against(room, piece):
+					continue
+				others = sum(1 for other in own[room] if other is not piece and self.clash(piece, other))
+				idle = piece.start - max((other.end for other in self.taken[room] if other.end <= piece.start), default=0)
+				found = (piece in self.given and piece.room != room, others, idle, room)
+				if best is None or found < best:
+					best = found
+			if best is None:
+				return None
+			room = best[-1]
+			self.put(room, [*self.taken[room], piece])
+			if piece in self.given:
+				own[piece.room].remove(piece)
+				if piece.room != room:
+					self.moved.add(piece)
+		return self.in_order()
 
 	def spend(self, steps: int):
 		self.left -= steps

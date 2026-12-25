@@ -324,6 +324,40 @@ class TestRoomSearch(UnitTestCase):
 		self.assertGreater(min(answers.values()), 50)                                              # both answers were met
 		self.assertGreater(moved, 10)
 
+	def test_the_quick_plan_of_a_large_house_is_one_a_desk_can_carry_out(self):
+		dice = random.Random(2028)
+		found = missed = 0
+		for _hotel in range(3000):
+			rooms, pieces = self.hotel(dice)
+			given = {piece.line.name: piece.room for piece in pieces if piece.room}
+			search = room_plan._Search(rooms, self.CLEANING, pieces)
+			changes = search.one_pass(dict(search.taken))
+			fewest = self.fewest_moves(rooms, pieces)
+			if changes is None:
+				missed += fewest is not None
+				continue
+			found += 1
+			self.assertIsNotNone(fewest, self.told(pieces))
+			self.assertGreaterEqual(len(changes), fewest)
+			by_name = {piece.line.name: piece for piece in pieces}
+			for change in changes:
+				piece = by_name[change["room_line"]]
+				self.assertTrue(piece.movable)
+				self.assertFalse(
+					[
+						other
+						for name, other in by_name.items()
+						if given.get(name) == change["to_room"] and other is not piece and self.meet(piece, other)
+					],
+					self.told(pieces),
+				)
+				given[change["room_line"]] = change["to_room"]
+			for piece in pieces:                                                                       # the plan left with fixed rooms
+				piece.room, piece.movable = given.get(piece.line.name), False
+			self.assertEqual(self.fewest_moves(rooms, pieces), 0)
+		self.assertGreater(found, 1000)
+		self.assertLess(missed, found // 10)
+
 	def hotel(self, dice):
 		rooms = ["A", "B", "C"][: dice.choice([2, 3])]
 		pieces = []

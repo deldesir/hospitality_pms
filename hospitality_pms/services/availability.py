@@ -710,7 +710,7 @@ def decide(
 			anywhere = room_plan.find_rooms(
 				property_name,
 				room_type,
-				[{**(line.as_dict() if hasattr(line, "as_dict") else line), "assigned_room": None} for line in asked],
+				[{**{field: line.get(field) for field in room_plan.FIELDS}, "assigned_room": None} for line in asked],
 				exclude_reservation=exclude_reservation,
 				exclude_line=exclude_line,
 				current=current,

@@ -126,7 +126,7 @@ def import_reservation(property_name: str, channel: str, payload: dict) -> dict:
 			{"processing_status": "Failed", "error_message": str(exc)[:2000]},
 			update_modified=True,
 		)
-		_queue_failure(property_name, channel, "import_reservation", idempotency_key, payload, str(exc))
+		_record_failed_import(property_name, channel, idempotency_key, payload, str(exc))
 		raise
 
 	frappe.db.set_value(
@@ -548,3 +548,22 @@ def sync_all(property_name: str) -> dict:
 # That is what produced thousands of rows for a handful of broken channels
 # (N7). Failure recording now belongs to `durability.run_durably`, which keys
 # on the operation and updates the row it already has.
+
+
+def _record_failed_import(property_name: str, channel: str, idempotency_key: str, payload: dict, error: str):
+	"""Leave a channel booking that could not be imported to a person.
+
+	Part of the booking may already exist, so nothing imports it again by itself.
+	The record is written on its own connection: it stays when the caller rolls
+	back, with the message as the channel sent it.
+	"""
+	operation_key = f"import_reservation:{idempotency_key}"
+	durability.begin_operation(
+		property_name=property_name,
+		integration_type="Channel",
+		provider=channel,
+		operation="import_reservation",
+		operation_key=operation_key,
+		payload=payload,
+	)
+	durability.flag_for_reconciliation(operation_key, error=error)

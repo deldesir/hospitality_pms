@@ -31,6 +31,7 @@ from hospitality_pms.api import properties as properties_api
 from hospitality_pms.services import booking_callers, booking_offer
 from hospitality_pms.services import booking_requests as service
 from hospitality_pms.services import channel as channel_service
+from hospitality_pms.services import durability
 from hospitality_pms.services import folio as folio_service
 from hospitality_pms.services import night_audit as night_audit_service
 from hospitality_pms.services import reservations as reservation_service
@@ -833,6 +834,31 @@ class TestATravelSiteBooking(RequestsCase):
 		self.assertEqual((reservation.reservation_status, reservation.reservation_type), ("Confirmed", "OTA"))
 		self.assertFalse(frappe.db.get_value(REQUEST, result["name"], "request_state"))
 		self.assertEqual(service.get_pending(self.prop)["count"], 0)
+
+	def test_one_that_cannot_be_imported_waits_for_a_person(self):
+		channel = self.fixtures.booking_channel(self.prop, self.one, f"{self.prop}-N1")
+		self.addCleanup(self.clear_operations)
+		message = {
+			"channel_reservation_id": "SITE-2",
+			"guest_name": "Paul Test",
+			"arrival_date": str(self.day),
+			"departure_date": str(add_days(self.day, 1)),
+			"room_type_code": "NO-SUCH-ROOM",
+		}
+		with self.assertRaisesRegex(ConfigurationError, "NO-SUCH-ROOM"):      # the caller sees what stopped it
+			channel_service.import_reservation(self.prop, channel, message)
+		frappe.db.rollback()                                                 # as a failed request does
+
+		(waiting,) = durability.operations_needing_attention(self.prop)
+		self.assertEqual((waiting["operation"], waiting["queue_status"]), ("import_reservation", "Needs Reconciliation"))
+		self.assertIn("NO-SUCH-ROOM", waiting["last_error"])
+		record = durability.get_operation(f"import_reservation:{channel}:SITE-2:New")
+		self.assertEqual(durability.get_operation_payload(record)["guest_name"], "Paul Test")
+
+	def clear_operations(self):
+		frappe.db.rollback()
+		frappe.db.delete("PMS Integration Failure Queue", {"property": self.prop})
+		frappe.db.commit()
 
 
 class TestHalfPastMidnight(IntegrationTestCase):

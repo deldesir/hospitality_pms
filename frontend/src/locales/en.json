@@ -500,7 +500,7 @@
   "page.reservation_new.existing_guest": "Search existing guest",
   "page.reservation_new.new_guest": "New guest",
   "page.reservation_new.search_guest": "Search by name, email or mobile",
-  "page.reservation_new.guest_name": "Guest name",
+  "page.reservation_new.use_guest": "Use this guest",
   "page.reservation_new.guest_email": "Email",
   "page.reservation_new.guest_mobile": "Mobile",
   "page.reservation_new.stay_section": "Stay",

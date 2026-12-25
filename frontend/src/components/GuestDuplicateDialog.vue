@@ -58,7 +58,7 @@
                 :label="t('page.guest_duplicates.match_score', { score: candidate.match_score })"
               />
               <Button variant="subtle" @click="emit('open-guest', candidate.name)">
-                {{ t('page.guest_duplicates.open_guest') }}
+                {{ pickLabel || t('page.guest_duplicates.open_guest') }}
               </Button>
             </div>
           </div>
@@ -89,6 +89,8 @@ const props = defineProps({
   duplicates: { type: Array, default: () => [] },
   saving: { type: Boolean, default: false },
   errorMessage: { type: String, default: '' },
+  // What picking a record does, on a page that goes on with it instead of opening it.
+  pickLabel: { type: String, default: '' },
 })
 
 // Routing and re-submitting both belong to the page that owns the payload, so

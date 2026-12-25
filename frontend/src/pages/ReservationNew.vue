@@ -34,9 +34,10 @@
           />
 
           <div v-else class="grid gap-3 sm:grid-cols-2">
-            <FormControl v-model="form.guest_name" type="text" :label="t('page.reservation_new.guest_name')" />
-            <FormControl v-model="form.guest_email" type="text" :label="t('page.reservation_new.guest_email')" />
+            <FormControl v-model="form.guest_first_name" type="text" :label="t('page.guest_form.first_name')" />
+            <FormControl v-model="form.guest_last_name" type="text" :label="t('page.guest_form.last_name')" />
             <FormControl v-model="form.guest_mobile" type="text" :label="t('page.reservation_new.guest_mobile')" />
+            <FormControl v-model="form.guest_email" type="text" :label="t('page.reservation_new.guest_email')" />
           </div>
 
           <div v-if="guestMode === 'existing'" class="grid gap-3 sm:grid-cols-2">
@@ -48,7 +49,8 @@
         <div class="space-y-3 rounded border border-outline-gray-1 p-4">
           <p class="text-p-sm font-medium text-ink-gray-8">{{ t('page.reservation_new.stay_section') }}</p>
 
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <!-- A date needs more room than a count: without it the day is cut off. -->
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1.6fr_1.6fr_1fr_1fr_1fr]">
             <FormControl v-model="form.arrival" type="date" :label="t('page.reservation_new.arrival')" />
             <FormControl v-model="form.departure" type="date" :label="t('page.reservation_new.departure')" />
             <FormControl v-model.number="form.rooms" type="number" min="1" :label="t('page.reservation_new.rooms')" />
@@ -87,7 +89,7 @@
             >
               <p class="font-medium text-ink-gray-9">{{ choice.room_type_name || choice.name }}</p>
               <p class="mt-0.5 text-p-sm" :class="choice.bookable ? 'text-ink-green-3' : 'text-ink-red-3'">
-                {{ choice.min_available }} {{ t('page.availability.min_available') }}
+                {{ t('page.walk_in.min_available', { count: choice.min_available }) }}
               </p>
             </button>
           </div>
@@ -187,6 +189,16 @@
         </div>
       </section>
     </div>
+
+    <GuestDuplicateDialog
+      v-model="duplicatesOpen"
+      :duplicates="duplicates"
+      :saving="Boolean(saving)"
+      :error-message="errorMessage"
+      :pick-label="t('page.reservation_new.use_guest')"
+      @create-anyway="save(pendingStatus, true)"
+      @open-guest="useExisting"
+    />
   </div>
 </template>
 
@@ -195,12 +207,13 @@ import { Autocomplete, Button, ErrorMessage, FormControl, toast } from 'frappe-u
 import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
+import GuestDuplicateDialog from '@/components/GuestDuplicateDialog.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import EmptyState from '@/components/states/EmptyState.vue'
 import ErrorState from '@/components/states/ErrorState.vue'
 import LoadingState from '@/components/states/LoadingState.vue'
 import { availabilitySearchResource } from '@/resources/availability'
-import { searchGuestsResource } from '@/resources/guests'
+import { createGuestResource, searchGuestsResource } from '@/resources/guests'
 import { createReservationResource, quoteResource } from '@/resources/reservations'
 import { listResource } from '@/resources'
 import { property } from '@/stores/property'
@@ -214,6 +227,7 @@ const router = useRouter()
 const search = availabilitySearchResource()
 const quote = quoteResource()
 const guestSearch = searchGuestsResource()
+const createGuest = createGuestResource()
 const createReservation = createReservationResource()
 const ratePlans = listResource('Rate Plan', {
   fields: ['name', 'rate_plan_name', 'stay_kind', 'block_hours', 'day_use_from', 'day_use_until'],
@@ -226,6 +240,10 @@ const guestMode = ref('existing')
 const guestOption = ref(null)
 const errorMessage = ref('')
 const saving = ref('')
+const duplicates = ref([])
+const duplicatesOpen = ref(false)
+// The button that was pressed when the server answered with possible duplicates.
+const pendingStatus = ref('')
 let queryTimer = null
 
 const form = reactive({
@@ -239,7 +257,8 @@ const form = reactive({
   arrival_time: '',
   departure_time: '',
   blocks: 1,
-  guest_name: '',
+  guest_first_name: '',
+  guest_last_name: '',
   guest_email: '',
   guest_mobile: '',
   reservation_type: 'Individual',
@@ -292,7 +311,7 @@ const guestSelected = computed(() => guestMode.value === 'existing' && Boolean(g
 const canSave = computed(() => {
   if (!form.room_type || !quote.data) return false
   if (guestMode.value === 'existing') return guestSelected.value
-  return Boolean(form.guest_name.trim())
+  return Boolean(form.guest_first_name.trim() || form.guest_last_name.trim())
 })
 
 function onGuestQuery(query) {
@@ -378,8 +397,49 @@ watch(
   { immediate: true },
 )
 
-async function save(status) {
+/** The guest is on file from here on: a second press must not register them again. */
+function chooseGuest(guest) {
+  guestOption.value = { label: guest.guest_name, value: guest.name }
+  guestMode.value = 'existing'
+}
+
+/** Someone already on file, picked in the duplicates dialog: the booking goes on with them. */
+function useExisting(name) {
+  duplicatesOpen.value = false
+  chooseGuest(duplicates.value.find((row) => row.name === name))
+  return save(pendingStatus.value)
+}
+
+/**
+ * Register the new guest, since a reservation past Draft must hold a guest record.
+ * @returns false when the server found possible duplicates and the desk has to look first
+ */
+async function registerGuest(ignoreDuplicates) {
+  const result = await createGuest.submit({
+    guest: {
+      first_name: form.guest_first_name.trim(),
+      last_name: form.guest_last_name.trim(),
+      email_id: form.guest_email.trim(),
+      mobile_no: form.guest_mobile.trim(),
+      guest_type: 'Individual',
+    },
+    ignore_duplicates: ignoreDuplicates ? 1 : 0,
+  })
+
+  if (!result.created) {
+    duplicates.value = result.duplicates || []
+    duplicatesOpen.value = true
+    return false
+  }
+
+  duplicatesOpen.value = false
+  chooseGuest(result.guest)
+  return true
+}
+
+async function save(status, ignoreDuplicates = false) {
   saving.value = status
+  pendingStatus.value = status
   errorMessage.value = ''
 
   const payload = {
@@ -410,13 +470,10 @@ async function save(status) {
     ],
   }
 
-  if (guestMode.value === 'existing') {
-    payload.guest = guestOption.value?.value
-  } else {
-    payload.guest_name = form.guest_name.trim()
-  }
-
   try {
+    if (guestMode.value === 'new' && !(await registerGuest(ignoreDuplicates))) return
+    payload.guest = guestOption.value?.value
+
     const result = await createReservation.submit({ reservation: payload })
     toast.success(t('page.reservation_new.created'))
     router.push({ name: 'Reservation', params: { id: result.reservation.name } })

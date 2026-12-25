@@ -230,9 +230,13 @@ class TestANightAndAMoment(RequestsCase):
 		self.assertEqual(self.reservations(), [])
 
 	def test_expired_at_its_minute_without_the_scheduler(self):
-		for number, kind, last, due in ((MARIE, "night", "17:29:59", "17:30"), (PAUL, "moment", "17:09:59", "17:10")):
+		# one after the other, so that the first is over when the second is counted
+		for number, kind, asked, last, due in (
+			(PAUL, "moment", "17:00", "17:09:59", "17:10"),
+			(MARIE, "night", "17:10", "17:39:59", "17:40"),
+		):
 			with self.subTest(kind):
-				with self.at("17:00"):
+				with self.at(asked):
 					answer = self.ask(number, kind=kind)
 				with self.at(last):
 					self.assertEqual(self.status(answer, number)["state"], "waiting")

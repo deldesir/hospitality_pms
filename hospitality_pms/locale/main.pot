@@ -25,6 +25,11 @@ msgstr ""
 msgid "(profile default)"
 msgstr ""
 
+#: hospitality_pms/services/pos_bridge.py:218
+#, python-brace-format
+msgid "({0} refunded at the till)"
+msgstr ""
+
 #. Header text in the Finance and Audit Workspace
 #. Header text in the Front Office Workspace
 #. Header text in the Housekeeping Workspace
@@ -402,6 +407,10 @@ msgstr ""
 #: hospitality_pms/services/checkout.py:442
 #: hospitality_pms/services/stays.py:986
 msgid "A reason is required to reverse a checkout."
+msgstr ""
+
+#: hospitality_pms/services/folio.py:463
+msgid "A reason is required to reverse a payment."
 msgstr ""
 
 #: hospitality_pms/services/availability.py:540
@@ -2006,6 +2015,11 @@ msgstr ""
 #: hospitality_pms/integrations/channel/generic.py:140
 #, python-brace-format
 msgid "Channel {0} sent no verifiable signature."
+msgstr ""
+
+#: hospitality_pms/hospitality_setup/doctype/property/property.py:189
+#, python-brace-format
+msgid "Channel {0} takes booking requests and asks guests to call this property. Keep a telephone number, or close the channel first."
 msgstr ""
 
 #: hospitality_pms/hospitality_folio/report/guest_ledger/guest_ledger.py:226
@@ -4463,6 +4477,11 @@ msgstr ""
 msgid "Folio {0} is closed and cannot take payments."
 msgstr ""
 
+#: hospitality_pms/services/folio.py:471
+#, python-brace-format
+msgid "Folio {0} is closed; its payments cannot be reversed."
+msgstr ""
+
 #: hospitality_pms/services/folio.py:668
 #, python-brace-format
 msgid "Folio {0} is {1} and cannot be merged."
@@ -4471,6 +4490,11 @@ msgstr ""
 #: hospitality_pms/services/folio.py:199
 #, python-brace-format
 msgid "Folio {0} is {1} and cannot take new charges."
+msgstr ""
+
+#: hospitality_pms/services/pos_bridge.py:350
+#, python-brace-format
+msgid "Folio {0} is {1}: receipt {2} was counted when the guest settled and cannot be cancelled. Refund the guest instead."
 msgstr ""
 
 #: hospitality_pms/services/pos_bridge.py:180
@@ -8304,6 +8328,11 @@ msgstr ""
 msgid "Payment Entry"
 msgstr ""
 
+#: hospitality_pms/services/pos_bridge.py:341
+#, python-brace-format
+msgid "Payment Entry {0} cancelled"
+msgstr ""
+
 #. Label of the payment_method (Select) field in DocType 'Folio Payment'
 #: hospitality_pms/hospitality_folio/doctype/folio_payment/folio_payment.json:64
 msgid "Payment Method"
@@ -8373,6 +8402,11 @@ msgstr ""
 #: hospitality_pms/services/folio.py:763
 #, python-brace-format
 msgid "Payment {0} has already been posted to ERPNext and cannot be moved between folios."
+msgstr ""
+
+#: hospitality_pms/services/folio.py:469
+#, python-brace-format
+msgid "Payment {0} has already been reversed."
 msgstr ""
 
 #. Label of the payments_section (Section Break) field in DocType 'Guest Folio'
@@ -10985,6 +11019,11 @@ msgstr ""
 #: hospitality_pms/hospitality_reservations/doctype/reservation/reservation.py:277
 #, python-brace-format
 msgid "Room type {0} on line {1} does not belong to property {2}."
+msgstr ""
+
+#: hospitality_pms/services/pos_bridge.py:385
+#, python-brace-format
+msgid "Room {0}"
 msgstr ""
 
 #: hospitality_pms/hospitality_rooms/doctype/room_block/room_block.py:132
@@ -13929,4 +13968,3 @@ msgstr ""
 #, python-brace-format
 msgid "{0}: {1} is a {2} policy and cannot be used here."
 msgstr ""
-

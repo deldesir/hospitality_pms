@@ -54,7 +54,7 @@ msgstr ""
 msgid "<span class=\"h4\"><b>Your Shortcuts</b></span>"
 msgstr ""
 
-#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:47
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:58
 #, python-brace-format
 msgid "A caller's key has at least {0} characters and no colon. Leave it empty to have one made."
 msgstr ""
@@ -1727,7 +1727,7 @@ msgstr ""
 
 #. Label of the request_key (Password) field in DocType 'Booking Channel'
 #: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:288
-#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:58
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:69
 msgid "Caller's Key"
 msgstr ""
 
@@ -7647,7 +7647,7 @@ msgstr ""
 msgid "On the next day when it is not after the arrival time."
 msgstr ""
 
-#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:25
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:29
 #, python-brace-format
 msgid "Only a channel of type Website takes booking requests; {0} is of type {1}."
 msgstr ""
@@ -9024,6 +9024,11 @@ msgstr ""
 #: hospitality_pms/services/posting.py:1316
 #, python-brace-format
 msgid "Property {0} has no company, so {1} cannot be posted."
+msgstr ""
+
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:36
+#, python-brace-format
+msgid "Property {0} has no telephone. Add its number first: the messages to guests ask them to call it."
 msgstr ""
 
 #: hospitality_pms/services/property.py:242
@@ -12290,7 +12295,7 @@ msgstr ""
 msgid "The guest had not come by the hour the room was held until."
 msgstr ""
 
-#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:55
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:66
 #, python-brace-format
 msgid "The key of this channel is shown once. Copy it into the caller now: {0}"
 msgstr ""

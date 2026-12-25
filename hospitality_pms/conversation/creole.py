@@ -21,7 +21,8 @@ NEAR = {
 }
 
 SAY = {
-	"welcome": "Bonjou, byenvini nan {hotel}.",
+	"welcome_morning": "Bonjou, byenvini nan {hotel}.",
+	"welcome_evening": "Bonswa, byenvini nan {hotel}.",
 	"night_or_moment": "Ou bezwen yon chanm pou nuit la oswa pou yon moman?",
 	"automatic": "Liy sa a otomatik. Se resepsyon an k ap konfime demann ou a.",
 	"other_language": "Français : écrivez FR.",
@@ -48,7 +49,7 @@ SAY = {
 	"nights": "Konbyen nuit?",
 	"none_free_moment": "Nou regrèt sa, pa gen chanm lib pou lè sa a.",
 	"none_free_night": "Nou regrèt sa, pa gen chanm lib pou jou sa a.",
-	"next_free": "Premye chanm ki lib la se pou {hour}.",
+	"next_free": "N ap gen yon chanm lib a {hour}.",
 	"room_gone": "Nou regrèt sa, chanm sa a pa lib ankò.",
 	"name": "Sou ki non n ap mete demann nan? Yon prenon sifi.",
 	"name_or_none": "Si w pito pa bay non, peze *San non*. Kòd la ap sifi.",
@@ -57,7 +58,7 @@ SAY = {
 	"under_name": "Non: {name}",
 	"send_it": "N ap voye l bay resepsyon an?",
 	"what_to_change": "Ki sa w vle chanje?",
-	"sent": "Mèsi{name}. Demann ou a ale.",
+	"sent": "Mèsi{name}. Nou voye demann ou a bay resepsyon an.",
 	"answer_by": "Sa poko yon rezèvasyon. Resepsyon an ap reponn ou isit la {by}.",
 	"not_a_booking": "Sa poko yon rezèvasyon.",
 	"desk_closed_night": "Resepsyon an pa reponn sou liy sa a lannuit.",
@@ -65,38 +66,41 @@ SAY = {
 	"desk_answers_by": "L ap reponn ou isit la {by}.",
 	"come_or_call": "Si se pou kounye a, pito w pase dirèkteman oswa rele {tel}.",
 	"code": "Kòd ou: {code}",
-	"answer_arrived": "Bonjou ankò, repons ou a rive.",
-	"confirmed": "Demann ou a konfime{name}. Kòd ou: {code}",
+	"answer_arrived": "Nou gen nouvèl pou ou.",
+	"confirmed": "Rezèvasyon ou a konfime{name}. Kòd ou: {code}",
 	"held": "N ap kenbe chanm nan pou ou jiska {hour}. Apre lè sa a, nou ka bay yon lòt moun li.",
 	"at_arrival": "Lè w rive, bay non ou oswa kòd la nan resepsyon an.",
 	"at_arrival_no_name": "Lè w rive, bay kòd la nan resepsyon an.",
-	"price_changed": "Gen yon ti chanjman. Pri a se {price} kounye a, li pa {old_price} ankò.",
+	"price_changed": "Gen yon ti chanjman.\nPri a se {price} kounye a, li pa {old_price} ankò.",
 	"price_or_cancel": "Si sa pa bon pou ou, peze *Anile*.",
-	"declined": "Nou regrèt sa{name}. Lotèl la pa ka pran demann {code} a.",
+	"declined": "Nou regrèt sa{name}. Lotèl la pa ka pran demann ou a ({code}).",
 	"none_left_moment": "Pa gen chanm lib ankò pou lè sa a.",
 	"none_left_night": "Pa gen chanm lib ankò pou jou sa a.",
-	"expired": "Eskize nou{name}. Resepsyon an poko reponn, kidonk demann {code} a pa konfime.",
+	"expired": "Eskize nou{name}. Resepsyon an poko reponn, kidonk demann ou a ({code}) pa konfime.",
 	"call_or_come": "Ou ka rele {tel}, oswa pase dirèkteman, n a ba w sa ki lib.",
-	"released": "Lè a pase{name}, nou pa kenbe chanm nan ankò. Demann {code} a fèmen.",
-	"cancel": "Ou vle anile demann {code} a?",
-	"cancelled": "Sa fèt, demann {code} a anile. Mèsi dèske w fè nou konnen.",
+	"released": "Lè a pase{name}, nou pa kenbe chanm nan ankò. Demann ou a ({code}) fèmen.",
+	"cancel": "Ou vle anile demann ou a ({code})?",
+	"cancelled": "Sa fèt, demann ou a ({code}) anile. Mèsi dèske w fè nou konnen.",
 	"too_late": "Nou pa ka anile l sou liy sa a. Tanpri rele resepsyon an nan {tel}.",
 	"stopped": "Dakò, nou kanpe la. Anyen pa ale nan resepsyon an. Ekri nou lè w vle.",
 	"goodbye": "Dakò. Ekri nou lè w vle.",
-	"hello_again": "Bonjou ankò{name}.",
-	"still_waiting": "Demann {code} a toujou nan men resepsyon an. L ap reponn ou {by}.",
-	"still_confirmed": "Rezèvasyon {code} a konfime.",
+	"hello_again_morning": "Bonjou ankò{name}.",
+	"hello_again_evening": "Bonswa ankò{name}.",
+	"still_waiting": "Demann ou a ({code}) toujou nan men resepsyon an.",
+	"still_answers_by": "L ap reponn ou {by}.",
+	"still_confirmed": "Rezèvasyon ou a ({code}) konfime.",
 	"held_short": "N ap kenbe l pou ou jiska {hour}.",
-	"call_only": "Bonjou. Pou yon chanm, tanpri rele resepsyon an nan {tel}.",
+	"call_only_morning": "Bonjou. Pou yon chanm, tanpri rele resepsyon an nan {tel}.",
+	"call_only_evening": "Bonswa. Pou yon chanm, tanpri rele resepsyon an nan {tel}.",
 	"unclear": "Eskize nou, nou pa byen konprann.",
 	"unclear_again": "Nou poko konprann. Peze youn nan bouton yo, oswa ekri *moun* pou pale ak resepsyon an.",
 	"unclear_again_no_button": "Nou poko konprann. Ekri *moun* pou pale ak resepsyon an.",
-	"text_only": "Liy sa a li tèks sèlman. Ekri repons ou a, oswa rele {tel}.",
+	"text_only": "Sou liy sa a, nou ka li mesaj ekri sèlman. Ekri repons ou a, oswa rele {tel}.",
 	"cannot_check": "Nou pa ka tcheke chanm yo kounye a. Tanpri rele resepsyon an nan {tel}.",
 	"past_hour": "Lè sa a pase deja. Ban nou yon lòt lè.",
 	"past_day": "Jou sa a pase deja. Ban nou yon lòt jou.",
 	"too_far": "Nou pran demann pou {days} jou k ap vini yo sèlman. Pou pi lwen, rele {tel}.",
-	"not_a_name": "Tanpri ekri yon non. Yon prenon sifi.",
+	"not_a_name": "Tanpri ekri yon non.",
 	"late": "Eskize nou pou reta a. Ki sa nou ka fè pou ou?",
 }
 
@@ -127,11 +131,11 @@ LABEL = {
 	"change_room": "Chanm nan",
 	"change_name": "Non an",
 	"cancel_request": "Anile demann nan",
-	"see_answer": "Wè repons lan",
+	"see_answer": "Wè nouvèl la",
 	"try_again": "Eseye ankò",
 	"leave": "Kite sa",
 	"yes_cancel": "Wi, anile l",
-	"no_keep": "Non, kite l",
+	"no_keep": "Non, kenbe l",
 	"cancel_it": "Anile l",
 }
 
@@ -185,7 +189,7 @@ def stay(stay: dict, now) -> str:
 	"""When a stay begins and ends, inside a sentence."""
 	if not stay["start"]:
 		begins = f"{day(stay['day'], now, night=True)}, {nights(stay['nights'])}"
-		return f"{begins}. W ap kite {day(stay['departure_day'], now)} anvan {clock(stay['departure_hour'])}."
+		return f"{begins}. W ap remèt chanm nan {day(stay['departure_day'], now)} anvan {clock(stay['departure_hour'])}."
 	begins, ends = hour_of(stay["start"])[0], hour_of(stay["end"])[0]
 	same_part = 0 not in (begins % 12, ends % 12) and _part(begins) == _part(ends)
 	return (

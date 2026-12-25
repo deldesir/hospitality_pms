@@ -263,6 +263,7 @@ class Fixtures:
 				"business_date": business_date or nowdate(),
 				"check_in_time": "14:00:00",
 				"check_out_time": "12:00:00",
+				"phone": "+15550009999",
 				**template[0],
 				**overrides,
 			}

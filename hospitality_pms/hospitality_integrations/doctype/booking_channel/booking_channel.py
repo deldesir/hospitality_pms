@@ -19,11 +19,22 @@ class BookingChannel(Document):
 			self.make_request_key()
 
 	def validate_request_settings(self):
-		"""Only a channel the hotel owns takes requests: a travel site sends bookings."""
+		"""Only a channel the hotel owns takes requests: a travel site sends bookings.
+
+		And only for a property with a telephone, which is where the guest is sent whenever the
+		line cannot help him.
+		"""
 		if self.channel_type != "Website":
 			throw(
 				_("Only a channel of type Website takes booking requests; {0} is of type {1}.").format(
 					self.channel_name, _(self.channel_type)
+				),
+				exc=ConfigurationError,
+			)
+		if self.property and not frappe.db.get_value("Property", self.property, "phone"):
+			throw(
+				_("Property {0} has no telephone. Add its number first: the messages to guests ask them to call it.").format(
+					self.property
 				),
 				exc=ConfigurationError,
 			)

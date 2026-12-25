@@ -74,10 +74,10 @@ class TestTheConversation(TalkCase):
 			self.assertEqual(self.call("tick"), {"text": "", "choices": [], "then": "soon"})
 			service.confirm(row.name)
 			frappe.db.commit()
-			self.assertEqual(self.call("tick"), {"text": "Bonjou ankò, repons ou a rive.", "choices": ["Wè repons lan"], "then": "wait"})
+			self.assertEqual(self.call("tick"), {"text": "Nou gen nouvèl pou ou.", "choices": ["Wè nouvèl la"], "then": "wait"})
 			self.assertFalse(self.requests()[0].shown_state)
-			answer = self.guest("Wè repons lan")["text"]
-			self.assertTrue(answer.startswith(f"Demann ou a konfime. Kòd ou: {row.code}\n"))
+			answer = self.guest("Wè nouvèl la")["text"]
+			self.assertTrue(answer.startswith(f"Rezèvasyon ou a konfime. Kòd ou: {row.code}\n"))
 			self.assertIn("jiska 6è30 diswa", answer)
 			self.assertEqual(self.requests()[0].shown_state, "confirmed")
 
@@ -105,8 +105,8 @@ class TestTheConversation(TalkCase):
 			rooms = self.guest("Bonjou", "Pou nuit la", "Aswè a")
 			self.guest(rooms["choices"][0], "Jan", "Wi, voye l")           # due at half past five
 		with self.at("17:30"):
-			self.assertEqual(self.call("tick")["choices"], ["Wè repons lan"])
-			self.assertTrue(self.guest("Wè repons lan")["text"].startswith("Eskize nou, Jan."))
+			self.assertEqual(self.call("tick")["choices"], ["Wè nouvèl la"])
+			self.assertTrue(self.guest("Wè nouvèl la")["text"].startswith("Eskize nou, Jan."))
 
 	def test_at_half_past_midnight(self):
 		with self.at("00:30", add_days(self.day, 1)):
@@ -183,11 +183,12 @@ class TestTheCall(TalkCase):
 
 	def test_the_door(self):
 		with (
+			self.at("17:00"),
 			patch.object(outside_bookings.booking_callers, "authenticate", return_value=self.channel),
 			patch.object(outside_bookings.frappe, "get_request_header", return_value=None),
 		):
 			said = {"call": f"{self.batch}-door", "event": "message", "number": f"+{MARIE}", "text": "Bonjour", "attachments": 0, "sent_at": ""}
-			self.assertTrue(outside_bookings.talk(**said)["text"].startswith("Bonjour et bienvenue. Ici "))
+			self.assertTrue(outside_bookings.talk(**said)["text"].startswith("Bonsoir. Wave 1 RQ vous souhaite la bienvenue.\n"))
 			for field, wrong in (("call", ""), ("event", "typing"), ("number", "x")):
 				self.assertEqual(outside_bookings.talk(**{**said, field: wrong}), {"error": "invalid", "field": field})
 		frappe.db.rollback()

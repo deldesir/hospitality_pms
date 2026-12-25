@@ -79,7 +79,7 @@ GREETINGS = {
 BUTTONS = {plain(label) for words in LANGUAGES.values() for label in words.LABEL.values()}
 
 YES = ("wi", "ok", "dako", "se sa", "oui", "d'accord")
-NO = ("non", "pa sa")
+NO = ("non", "pa sa", "non mesi", "non, mesi", "non merci", "non, merci")
 
 #: Screens that can be answered by yes or no, and the place of each answer's button.
 YES_AND_NO = {"summary": (0, 1), "cancelling": (0, 1), "expired": (0, 1), "released": (0, 1)}
@@ -119,6 +119,10 @@ TOLD_AS = {
 	"released": "released",
 	"no_show": "released",
 }
+
+#: Sentences that open with a greeting, "Bonjou" until noon and "Bonswa" from then on. The words
+#: files have one of each.
+GREETED = ("welcome", "hello_again", "call_only")
 
 ASKED = ("kind", "day", "hour", "part", "nights")
 STAY_FIELDS = (
@@ -213,7 +217,7 @@ class _Talk:
 	# -- the two events -------------------------------------------------------
 
 	def tick(self) -> dict:
-		"""Time has passed: say nothing, or that the answer has arrived."""
+		"""Time has passed: say nothing, or that there is news."""
 		if not self.state:
 			standing = self.hello()["number"]["open"]
 			self.state["language"] = self.hello()["number"]["language"] or "ht"
@@ -662,6 +666,8 @@ class _Talk:
 		return LANGUAGES[self.state["language"]]
 
 	def say(self, key: str, **values) -> str:
+		if key in GREETED:
+			key += "_morning" if spoken.SMALL_HOURS <= self.now.hour < 12 else "_evening"
 		sentence = self.words.SAY[key]
 		if "{tel}" in sentence:
 			values["tel"] = self.hello()["hotel"]["telephone"] or "-"
@@ -880,29 +886,30 @@ class _Talk:
 
 	def _when_it_is_answered(self, due: str) -> list[str]:
 		"""The hour promised. With nobody at the desk, no promise that ends before it opens."""
-		desk = self.hello()["desk"]
-		by = self.words.by(due, self.now)
-		if desk["answering"]:
-			return [self.say("answer_by", by=by)]
-		opens = dt.time(*spoken.hour_of(desk["from"]))
+		if self.hello()["desk"]["answering"]:
+			return [self.say("answer_by", by=self.words.by(due, self.now))]
+		return [self.say("not_a_booking"), self._desk_closed(due), self.say("come_or_call")]
+
+	def _desk_closed(self, due: str) -> str:
+		"""That nobody answers now, and by when somebody will if the desk opens before that hour."""
+		opens = dt.time(*spoken.hour_of(self.hello()["desk"]["from"]))
 		opening = dt.datetime.combine(self.now.date(), opens, self.now.tzinfo)
 		if opening < self.now:
 			opening += dt.timedelta(days=1)
 		at_night = self.now.hour >= 18 or self.now.hour < spoken.SMALL_HOURS
-		return [
-			self.say("not_a_booking"),
-			" ".join(
-				[
-					self.say("desk_closed_night" if at_night else "desk_closed_day"),
-					*([self.say("desk_answers_by", by=by)] if dt.datetime.fromisoformat(due) > opening else []),
-				]
-			),
-			self.say("come_or_call"),
-		]
+		closed = self.say("desk_closed_night" if at_night else "desk_closed_day")
+		if dt.datetime.fromisoformat(due) <= opening:
+			return closed
+		return f"{closed} {self.say('desk_answers_by', by=self.words.by(due, self.now))}"
 
 	def _waiting(self):
 		facts = self.facts()
-		said = self.say("still_waiting", code=facts["code"], by=self.words.by(facts["answer_due_by"], self.now))
+		due = facts["answer_due_by"]
+		if self.hello()["desk"]["answering"]:
+			answer = self.say("still_answers_by", by=self.words.by(due, self.now))
+		else:
+			answer = self._desk_closed(due)
+		said = f"{self.say('still_waiting', code=facts['code'])} {answer}"
 		return _Screen(self._again(said, name=""), choices=[self.button("cancel_it", "cancel"), self.button("person")])
 
 	def _again(self, said: str, **values) -> str:

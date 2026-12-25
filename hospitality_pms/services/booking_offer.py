@@ -55,6 +55,9 @@ QUOTE_HOLDS_MINUTES = 30
 
 SHORT_LABEL_LENGTH = 10
 
+#: "Room", the word a kind of room usually begins with and a button has no place for.
+ROOM_WORDS = ("chanm", "chambre")
+
 
 def setting(channel, fieldname: str):
 	value = channel.get(fieldname)
@@ -104,8 +107,18 @@ def kind_of_room(channel, code: str | None) -> dict | None:
 
 
 def labels(kind, language: str | None) -> dict:
+	"""The name a guest reads in his language, and a short one for a button.
+
+	The short name written by the hotel serves both languages. Without one it comes from the
+	name itself: "Chambre climatisée" gives "Climatisée".
+	"""
 	label = kind.get(f"label_{language}") or kind.label
-	return {"code": kind.code, "label": label, "short_label": (kind.short_label or label)[:SHORT_LABEL_LENGTH].strip()}
+	short = kind.short_label
+	if not short:
+		first, _space, rest = label.partition(" ")
+		rest = rest.strip()
+		short = rest[:1].upper() + rest[1:] if rest and first.lower() in ROOM_WORDS else label
+	return {"code": kind.code, "label": label, "short_label": short[:SHORT_LABEL_LENGTH].strip()}
 
 
 # ---------------------------------------------------------------------------

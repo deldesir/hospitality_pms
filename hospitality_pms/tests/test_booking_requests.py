@@ -578,6 +578,13 @@ class TestTheKey(RequestsCase):
 		self.assertTrue(make_channel(self.fixtures, silent, f"RTPUSH-{self.tag}", takes_requests=0))
 		frappe.db.set_value("Property", silent, "phone", "+15550009998")
 		self.assertTrue(make_channel(self.fixtures, silent, f"RT-{self.tag}"))
+		# and the number is kept as long as the line is open
+		hotel = frappe.get_doc("Property", silent)
+		hotel.phone = None
+		with self.assertRaises(ConfigurationError):
+			hotel.save(ignore_permissions=True)
+		frappe.db.set_value("Booking Channel", f"RT-{self.tag}", "is_active", 0)
+		hotel.save(ignore_permissions=True)
 
 	def shown(self, *properties) -> tuple:
 		flags = {row["name"]: row["shows_booking_requests"] for row in properties_api.get_property_context()["properties"]}

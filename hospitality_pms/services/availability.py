@@ -130,6 +130,7 @@ def short_lines_on(
 	*,
 	exclude_reservation: str | None = None,
 	exclude_line: str | None = None,
+	assigned_room: str | None = None,
 	current: bool = False,
 ) -> list:
 	"""Holding day-use and hourly lines whose hours touch `date`.
@@ -151,6 +152,8 @@ def short_lines_on(
 	}
 	if room_type:
 		filters["room_type"] = room_type
+	if assigned_room:
+		filters["assigned_room"] = assigned_room
 	if exclude_reservation:
 		filters["parent"] = ("!=", exclude_reservation)
 	if exclude_line:

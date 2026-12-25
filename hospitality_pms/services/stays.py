@@ -11,7 +11,7 @@ import json
 
 import frappe
 from frappe import _
-from frappe.utils import add_days, flt, getdate, now_datetime
+from frappe.utils import add_days, cint, flt, getdate, now_datetime
 
 from hospitality_pms.services import folio as folio_service
 from hospitality_pms.services import short_stay
@@ -575,6 +575,20 @@ def change_room(
 		departure_time=doc.get("departure_time"),
 	)
 
+	# The nights above start at check-in time. A guest who came early the same day is in the
+	# room from now on, where a short stay may have it until then.
+	business_date = get_business_date(doc.property)
+	hours = short_stay.hours_before_the_night(
+		doc.property, interval_start, interval_end, get_local_now(doc.property), business_date
+	)
+	if hours and interval_start == hours.day and short_stay.is_room_sold(doc.property, new_room, hours, exclude_line=line_name):
+		throw(
+			_("Room {0} is held by another stay during these hours. {1}").format(
+				new_room, _("Choose another room, or move the booking that already holds this one.")
+			),
+			exc=HospitalityPMSError,
+		)
+
 	# And the destination must not have a guest in it right now
 	# (HPMS-UAT-16.7.5-B01).
 	#
@@ -602,8 +616,9 @@ def change_room(
 	# this: the line already counts against that type, so its own count is unchanged.
 	# Every other line of the booking keeps its room, so none is left out of the count.
 	if cross_type:
-		check_start = max(getdate(get_business_date(doc.property)), interval_start)
-		if interval_start == interval_end and not allow_overbooking:      # a short stay needs its hours
+		overbooking = cint(get_property(doc.property).overbooking_limit) if allow_overbooking else 0
+		check_start = max(getdate(business_date), interval_start)
+		if interval_start == interval_end:                              # a short stay needs its hours
 			short_stay.check_short_availability(
 				doc.property,
 				target_type,
@@ -611,6 +626,7 @@ def change_room(
 				*short_stay.span(doc.get("arrival_time"), doc.get("departure_time")),
 				exclude_line=line_name,
 				current=True,
+				overbooking=overbooking,
 			)
 		elif check_start < interval_end:
 			check_availability(
@@ -621,6 +637,21 @@ def change_room(
 				rooms=1,
 				allow_overbooking=allow_overbooking,
 				current=True,
+			)
+
+		# The hours from now to check-in time belong to none of these nights, nor do those of
+		# the last morning. Short stays are sold in them.
+		if hours:
+			short_stay.check_short_availability(
+				doc.property,
+				target_type,
+				hours.day,
+				hours.start,
+				hours.end,
+				exclude_line=line_name,
+				current=True,
+				overbooking=overbooking,
+				cleaned_after=hours.day != interval_end,
 			)
 
 	previous_room = doc.room

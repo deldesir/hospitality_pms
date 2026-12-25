@@ -500,7 +500,7 @@
   "page.reservation_new.existing_guest": "البحث عن نزيل حالي",
   "page.reservation_new.new_guest": "نزيل جديد",
   "page.reservation_new.search_guest": "البحث بالاسم أو البريد الإلكتروني أو رقم الجوال",
-  "page.reservation_new.guest_name": "اسم النزيل",
+  "page.reservation_new.use_guest": "اختيار هذا الضيف",
   "page.reservation_new.guest_email": "البريد الإلكتروني",
   "page.reservation_new.guest_mobile": "رقم الجوال",
   "page.reservation_new.stay_section": "الإقامة",

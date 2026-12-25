@@ -172,28 +172,30 @@ def short_lines_on(
 	return touching
 
 
-def _minutes(value) -> int | None:
-	if value in (None, ""):
-		return None
-	if isinstance(value, timedelta):
-		return int(value.total_seconds() // 60)
-	if hasattr(value, "hour"):
-		return value.hour * 60 + value.minute
-	parts = str(value).split(":")
-	return int(parts[0]) * 60 + int(parts[1]) if len(parts) >= 2 else None
-
-
 def _short_held_by_night(property_name: str, nights: list, room_type, exclude_reservation, current) -> dict:
-	"""Rooms short stays hold against overnight arrivals, per night: those whose hours run
-	past the property's check-in time on that date."""
+	"""Rooms short stays hold against overnight guests, per night.
+
+	A night runs from check-in time to check-out time the next day, and holds its room for
+	all of it: the hours that run past check-in time on its date count, and so do those that
+	begin before check-out time the morning after. When the guest stays on, the room is not
+	given back at check-out time, so hours count until check-in time that day too.
+	"""
+	from hospitality_pms.services.short_stay import house_hours
+
 	held = defaultdict(lambda: defaultdict(int))
 	if not nights:
 		return held
-	check_in = _minutes(get_property(property_name).check_in_time) or 14 * 60
+	check_in, check_out = house_hours(property_name)
+	by_date = {
+		date: short_lines_on(property_name, date, room_type, exclude_reservation=exclude_reservation, current=current)
+		for date in (*nights, nights[-1] + timedelta(days=1))
+	}
 	for night in nights:
-		for row in short_lines_on(property_name, night, room_type, exclude_reservation=exclude_reservation, current=current):
-			if row.end > check_in:
-				held[night][row.room_type] += int(row.rooms or 1)
+		until = check_out if night == nights[-1] else check_in
+		holding = {row.name: row for row in by_date[night] if row.end > check_in}
+		holding.update({row.name: row for row in by_date[night + timedelta(days=1)] if row.start < until})
+		for row in holding.values():
+			held[night][row.room_type] += int(row.rooms or 1)
 	return held
 
 

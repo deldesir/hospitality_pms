@@ -478,6 +478,7 @@ import { quoteResource } from '@/resources/reservations'
 import { createWalkInResource, walkInContextResource } from '@/resources/walkIn'
 import { property } from '@/stores/property'
 import { formatCurrency, formatDate } from '@/utils/format'
+import { useGuestInAddress } from '@/utils/guestInAddress'
 import { t } from '@/utils/i18n'
 import { propertyClock } from '@/utils/operationalDate'
 
@@ -547,6 +548,13 @@ const draft = reactive({
 // Restored before the first fetch so a returning agent never sees the wizard
 // blank itself for a frame.
 restoreDraft()
+
+// The guest whose page opened this one takes the place of the draft's, and the dates and the
+// room stay. Another guest starts from the first step, so that the desk sees who it is.
+useGuestInAddress((guest) => {
+  if (guest.name !== draft.guest) step.value = 0
+  guestOption.value = optionFor(guest)
+})
 
 // An empty query is the list view, not a search for nothing: the server answers
 // it with the guests touched most recently, which is very often the person who
@@ -621,13 +629,18 @@ const ratePlanOptions = computed(() => [
 ])
 
 const guestOptions = computed(() =>
-  (guestSearch.data || []).map((guest) => ({
+  (guestSearch.data || []).map(optionFor),
+)
+
+/** A guest as the search box holds one. */
+function optionFor(guest) {
+  return {
     label: guest.guest_name,
     value: guest.name,
     description: [guest.email_id, guest.mobile_no].filter(Boolean).join(' · '),
     vip_status: guest.vip_status,
-  })),
-)
+  }
+}
 
 // An unready room may only be taken with a reason, and the reason is what the
 // server records. Missing it is a form problem, so it is caught here.

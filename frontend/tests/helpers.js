@@ -65,11 +65,12 @@ export function testRouter() {
  * `attachTo: document.body` by default because focus management is part of the
  * contract for the drawer and the row actions, and `document.activeElement`
  * only means anything for a mounted tree that is actually in the document.
+ * `at` is the address the page is opened on.
  */
 export async function mountOperational(component, options = {}) {
-  const { router = testRouter(), attach = true, ...rest } = options
+  const { router = testRouter(), attach = true, at = '/', ...rest } = options
 
-  router.push('/')
+  router.push(at)
   await router.isReady()
 
   const wrapper = mount(component, {

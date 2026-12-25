@@ -56,6 +56,7 @@
   "requests_per_day",
   "days_ahead",
   "nights_limit",
+  "keep_days",
   "mapping_section",
   "room_mappings",
   "notes_section",
@@ -396,6 +397,15 @@
    "non_negative": 1
   },
   {
+   "default": "30",
+   "depends_on": "eval:doc.takes_requests",
+   "description": "Then a request that came to nothing and a closed message are deleted, and a reservation's request loses its number.",
+   "fieldname": "keep_days",
+   "fieldtype": "Int",
+   "label": "Days a Request Is Kept",
+   "non_negative": 1
+  },
+  {
    "fieldname": "mapping_section",
    "fieldtype": "Section Break",
    "label": "Room and Rate Mapping"
@@ -420,7 +430,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-25 12:00:00.000000",
+ "modified": "2026-12-25 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hospitality Integrations",
  "name": "Booking Channel",

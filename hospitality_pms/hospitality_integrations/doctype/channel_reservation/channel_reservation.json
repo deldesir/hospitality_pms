@@ -56,6 +56,7 @@
   "answered_by",
   "shown_state",
   "call_only",
+  "forgiven",
   "timing_section",
   "received_on",
   "timing_col",
@@ -395,6 +396,14 @@
    "read_only": 1
   },
   {
+   "default": "0",
+   "description": "Set when the reception serves a number again after rooms it did not claim.",
+   "fieldname": "forgiven",
+   "fieldtype": "Check",
+   "label": "Not Counted Against the Number",
+   "read_only": 1
+  },
+  {
    "fieldname": "timing_section",
    "fieldtype": "Section Break",
    "label": "Timing"
@@ -438,7 +447,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-25 12:00:00.000000",
+ "modified": "2026-12-25 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hospitality Integrations",
  "name": "Channel Reservation",

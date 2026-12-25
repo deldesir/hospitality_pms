@@ -22,6 +22,7 @@
       <Button variant="solid" @click="router.push({ name: 'BookingRequests' })">
         {{ t('page.booking_requests.open') }}
       </Button>
+      <BookingRequestSound />
       <Button variant="ghost" icon="x" :label="t('common.close')" @click="bookingRequests.markSeen(request.name)" />
     </div>
   </div>
@@ -32,6 +33,7 @@ import { Button, FeatherIcon } from 'frappe-ui'
 import { computed, onBeforeUnmount, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import BookingRequestSound from '@/components/BookingRequestSound.vue'
 import { stayLabel, timeLeftLabel } from '@/resources/bookingRequests'
 import { FRONT_DESK_ROLES } from '@/router/navigation'
 import { bookingRequests } from '@/stores/bookingRequests'
@@ -44,12 +46,12 @@ const router = useRouter()
 
 const request = computed(() => (route.name === 'BookingRequests' ? null : bookingRequests.unseen.value))
 
-// Asked only for those who may answer, at a property that a caller can reach,
-// and anew for each property.
+// Asked only for those who may answer, at a property that has to do with
+// requests, and anew for each property.
 watch(
   () =>
     session.hasRole(FRONT_DESK_ROLES) &&
-    property.active.value?.takes_booking_requests &&
+    property.active.value?.shows_booking_requests &&
     property.activeName.value,
   (name) => (name ? bookingRequests.start() : bookingRequests.stop()),
   { immediate: true },

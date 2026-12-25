@@ -27,13 +27,14 @@ Datetimes are stored in the site's zone, as everywhere, and leave as ISO in the 
 import datetime as dt
 import re
 import secrets
+from collections import Counter
 from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
 from frappe.utils import add_to_date, cint, flt, get_datetime, get_system_timezone, getdate, now_datetime
 
-from hospitality_pms.services import booking_offer, short_stay
+from hospitality_pms.services import booking_callers, booking_offer, short_stay
 from hospitality_pms.services import channel as channel_service
 from hospitality_pms.services import reservations as reservation_service
 from hospitality_pms.services.base import lock_and_find, lock_and_get_doc, lock_document, transaction
@@ -66,6 +67,9 @@ AFTER_CONFIRMATION = {
 	reservation_service.NO_SHOW: "no_show",
 }
 
+#: The reservation statuses in which the room waits for its guest.
+HOLDS_A_ROOM = (reservation_service.CONFIRMED, reservation_service.GUARANTEED)
+
 #: Answers a guest may not have seen, and how long they are still worth telling.
 ANSWERS = ("declined", "expired", "released")
 ANSWER_KEPT_HOURS = 24
@@ -76,6 +80,10 @@ LATE_MESSAGE_MINUTES = 10
 #: No vowel and no figure that is read as a letter: a code is said aloud at a desk.
 CODE_LETTERS = "CDFGHJKLMNPQRTVWXY34679"
 CODE_LENGTH = 5
+
+#: A number whose confirmed room was left empty this many times lately is asked to call.
+UNCLAIMED_ROOMS = 2
+UNCLAIMED_DAYS = 90
 
 KEY_LIMIT = 100
 MESSAGE_LIMIT = 500
@@ -321,6 +329,26 @@ def message(channel, *, number=None, text=None, language=None, code=None) -> dic
 # ---------------------------------------------------------------------------
 
 
+def properties_to_show(names) -> set[str]:
+	"""At which of these properties the screens speak of booking requests.
+
+	Where a caller can reach the hotel, and also where its channel has been switched off
+	while something it sent still wants a person. Everywhere else no screen changes.
+	"""
+	shown = booking_callers.properties_with_a_caller(names)
+	return shown | {name for name in names if name not in shown and _has_open_business(name)}
+
+
+def _has_open_business(property_name: str) -> bool:
+	"""Whether a request waits, a confirmed room is held or a message is unread."""
+	here = {"property": property_name}
+	return bool(
+		frappe.db.exists(REQUEST_DOCTYPE, {**here, "request_state": WAITING, "answer_due_by": (">", now_datetime())})
+		or frappe.db.exists(REQUEST_DOCTYPE, {**here, "message_type": "Message", "processing_status": "Received"})
+		or _held(property_name)
+	)
+
+
 def get_board(property_name: str) -> dict:
 	"""Everything that waits for the reception: requests, late guests, messages."""
 	rows = _find({"property": property_name, "request_state": WAITING, "answer_due_by": (">", now_datetime())}, "answer_due_by asc")
@@ -330,13 +358,6 @@ def get_board(property_name: str) -> dict:
 		filters={"property": property_name, "message_type": "Message", "processing_status": "Received"},
 		fields=["name", "channel_reservation_id as code", "guest_name", "guest_phone", "message", "received_on"],
 		order_by="received_on asc",
-		limit_page_length=0,
-	)
-	call_only = frappe.get_all(
-		REQUEST_DOCTYPE,
-		filters={"property": property_name, "call_only": 1},
-		fields=["name", "guest_name", "guest_phone"],
-		order_by="modified desc",
 		limit_page_length=0,
 	)
 	return {
@@ -354,7 +375,7 @@ def get_board(property_name: str) -> dict:
 			}
 			for row in messages
 		],
-		"call_only": [{"name": row.name, "guest_name": row.guest_name, "number": row.guest_phone} for row in call_only],
+		"call_only": _numbers_that_must_call(property_name),
 	}
 
 
@@ -449,7 +470,8 @@ def set_call_only(name: str, call_only: bool) -> dict:
 	"""Send a number to the telephone, or serve it again.
 
 	Kept on the requests of the number and not on a list of its own. Lifting it clears every
-	one of them, or a mark on an older request would keep the number out.
+	one of them, or a mark on an older request would keep the number out, and the rooms the
+	number left empty until now no longer count.
 	"""
 	row = lock_and_get_doc(REQUEST_DOCTYPE, name)
 	if call_only:
@@ -458,6 +480,8 @@ def set_call_only(name: str, call_only: bool) -> dict:
 		frappe.db.set_value(
 			REQUEST_DOCTYPE, {"property": row.property, "guest_phone": row.guest_phone, "call_only": 1}, "call_only", 0
 		)
+		for unclaimed in _unclaimed(row.property, row.guest_phone):
+			frappe.db.set_value(REQUEST_DOCTYPE, unclaimed.name, "forgiven", 1)
 	return {"number": row.guest_phone, "call_only": int(call_only)}
 
 
@@ -482,6 +506,72 @@ def expire_due(property_name: str) -> int:
 			REQUEST_DOCTYPE, due, {"request_state": EXPIRED, "processing_status": "Ignored", "processed_on": now_datetime()}
 		)
 	return count
+
+
+def forget_old(channel_name: str) -> dict:
+	"""Delete what came to nothing, and take the number and the words off the rest.
+
+	Run once a day for every channel, open or not. After `keep_days` a request that never
+	became a reservation and a message somebody closed are deleted. `frappe.db.delete`, and
+	not `delete_doc`, which would keep a copy of each in Deleted Document.
+
+	The row of a reservation stays, as the trace of where it came from, without the number
+	and the message. Its days count from the end of the stay, since the guest asks about it
+	by its code and number until then. A room left empty keeps its number for as long as it
+	counts against it (`_unclaimed`), and a number that must call for as long as it must.
+	"""
+	channel = frappe.get_cached_doc(CHANNEL_DOCTYPE, channel_name)
+	expire_due(channel.property)
+	keep = cint(setting(channel, "keep_days"))
+	ended = {
+		"channel": channel.name,
+		"reservation": ("is", "not set"),
+		"call_only": 0,
+		"processed_on": ("<", add_to_date(now_datetime(), days=-keep)),
+	}
+	came_to_nothing = frappe.get_all(
+		REQUEST_DOCTYPE, filters={**ended, "request_state": ("in", (DECLINED, EXPIRED, CANCELLED))}, pluck="name"
+	)
+	closed = frappe.get_all(
+		REQUEST_DOCTYPE, filters={**ended, "message_type": "Message", "processing_status": "Processed"}, pluck="name"
+	)
+	deleted = came_to_nothing + closed
+	if deleted:
+		frappe.db.delete(REQUEST_DOCTYPE, {"name": ("in", deleted)})
+
+	over = _stays_over(channel.name, keep)
+	if over:
+		frappe.db.set_value(
+			REQUEST_DOCTYPE, {"name": ("in", over)}, {"guest_phone": None, "message": None}, update_modified=False
+		)
+	return {"deleted": len(deleted), "cleared": len(over)}
+
+
+def _stays_over(channel_name: str, keep: int) -> list[str]:
+	"""The requests whose reservation is behind us by `keep` days, and still carry a number."""
+	today = now_datetime().date()
+	rows = frappe.db.sql(
+		"""
+		select request.name, request.departure_date, request.request_state, reservation.reservation_status
+		from `tabChannel Reservation` request
+		join `tabReservation` reservation on reservation.name = request.reservation
+		where request.channel = %s
+		  and request.request_state != ''
+		  and request.call_only = 0
+		  and (coalesce(request.guest_phone, '') != '' or coalesce(request.message, '') != '')
+		  and request.departure_date < %s
+		  and reservation.reservation_status not in (%s, %s, %s)
+		""",
+		(channel_name, today - dt.timedelta(days=keep), *reservation_service.HOLDING_STATES),
+		as_dict=True,
+	)
+	counted_since = today - dt.timedelta(days=UNCLAIMED_DAYS)
+	return [
+		row.name
+		for row in rows
+		if row.departure_date < counted_since
+		or not (row.request_state == RELEASED or row.reservation_status == reservation_service.NO_SHOW)
+	]
 
 
 # ---------------------------------------------------------------------------
@@ -528,23 +618,84 @@ def _find(filters: dict, order_by: str) -> list[dict]:
 	return frappe.get_all(REQUEST_DOCTYPE, filters=filters, fields=ROW_FIELDS, order_by=order_by, limit_page_length=0)
 
 
+def _held(property_name: str) -> list[dict]:
+	"""Confirmed requests whose guest is not in the house yet: their rooms are held."""
+	return frappe.db.sql(
+		"""
+		select request.name, request.held_until
+		from `tabChannel Reservation` request
+		join `tabReservation` reservation on reservation.name = request.reservation
+		where request.property = %s
+		  and request.request_state = %s
+		  and reservation.reservation_status in (%s, %s)
+		""",
+		(property_name, CONFIRMED, *HOLDS_A_ROOM),
+		as_dict=True,
+	)
+
+
 def _late(property_name: str) -> list[str]:
-	"""Confirmed requests whose guest is not in the house at the hour the room was held until."""
-	return [
-		row[0]
-		for row in frappe.db.sql(
-			"""
-			select request.name
-			from `tabChannel Reservation` request
-			join `tabReservation` reservation on reservation.name = request.reservation
-			where request.property = %s
-			  and request.request_state = %s
-			  and request.held_until <= %s
-			  and reservation.reservation_status in (%s, %s)
-			""",
-			(property_name, CONFIRMED, now_datetime(), reservation_service.CONFIRMED, reservation_service.GUARANTEED),
+	"""Those whose guest has not come by the hour the room was held until."""
+	return [row.name for row in _held(property_name) if get_datetime(row.held_until) <= now_datetime()]
+
+
+def _unclaimed(property_name: str, phone: str | None = None) -> list[dict]:
+	"""The confirmed rooms of the last ninety days whose guest never came, the latest first.
+
+	Released by the desk, or marked as no-show. Worked out from the requests and their
+	reservations at each reading, so there is no count to keep in step with them.
+	"""
+	return frappe.db.sql(
+		f"""
+		select request.name, request.guest_phone, request.guest_name
+		from `tabChannel Reservation` request
+		join `tabReservation` reservation on reservation.name = request.reservation
+		where request.property = %(property)s
+		  and request.arrival_date > %(since)s
+		  and request.forgiven = 0
+		  and coalesce(request.guest_phone, '') != ''
+		  and (
+			request.request_state = %(released)s
+			or (request.request_state = %(confirmed)s and reservation.reservation_status = %(no_show)s)
+		  )
+		  {"and request.guest_phone = %(phone)s" if phone else ""}
+		order by request.received_on desc
+		""",
+		{
+			"property": property_name,
+			"phone": phone,
+			"since": now_datetime().date() - dt.timedelta(days=UNCLAIMED_DAYS),
+			"released": RELEASED,
+			"confirmed": CONFIRMED,
+			"no_show": reservation_service.NO_SHOW,
+		},
+		as_dict=True,
+	)
+
+
+def _numbers_that_must_call(property_name: str) -> list[dict]:
+	"""Each number once, with why: the reception's own mark, or the rooms it left empty."""
+	marked = frappe.get_all(
+		REQUEST_DOCTYPE,
+		filters={"property": property_name, "call_only": 1},
+		fields=["name", "guest_name", "guest_phone"],
+		order_by="modified desc",
+		limit_page_length=0,
+	)
+	unclaimed = _unclaimed(property_name)
+	times = Counter(row.guest_phone for row in unclaimed)
+	numbers = {}
+	for row in [*marked, *(row for row in unclaimed if times[row.guest_phone] >= UNCLAIMED_ROOMS)]:
+		numbers.setdefault(
+			row.guest_phone,
+			{
+				"name": row.name,
+				"guest_name": row.guest_name,
+				"number": row.guest_phone,
+				"unclaimed": times[row.guest_phone],
+			},
 		)
-	]
+	return list(numbers.values())
 
 
 def _insert(channel, phone: str, *, code: str | None = None, idempotency_key: str | None = None, **values) -> dict:
@@ -689,7 +840,11 @@ def _stay_ends(row) -> dt.datetime:
 
 
 def _is_call_only(property_name: str, phone: str) -> bool:
-	return bool(frappe.db.exists(REQUEST_DOCTYPE, {"property": property_name, "guest_phone": phone, "call_only": 1}))
+	"""Marked by the reception, or two rooms confirmed lately and left empty."""
+	return bool(
+		frappe.db.exists(REQUEST_DOCTYPE, {"property": property_name, "guest_phone": phone, "call_only": 1})
+		or len(_unclaimed(property_name, phone)) >= UNCLAIMED_ROOMS
+	)
 
 
 def _over_the_day(channel, rows: list[dict]) -> bool:

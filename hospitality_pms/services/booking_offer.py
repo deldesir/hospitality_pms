@@ -43,6 +43,7 @@ DEFAULTS = {
 	"requests_per_day": 5,
 	"days_ahead": 30,
 	"nights_limit": 7,
+	"keep_days": 30,
 	"calls_per_minute": 120,
 }
 

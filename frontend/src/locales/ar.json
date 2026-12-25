@@ -1354,5 +1354,9 @@
   "page.booking_requests.error.already_answered": "تم الرد على هذا الطلب من قبل.",
   "page.booking_requests.error.closed": "لم يعد الفندق يبيع هذه الإقامة. راجع الأسعار أو ارفض الطلب.",
   "page.booking_requests.error.still_held": "ما زالت الغرفة محجوزة لهذا الضيف.",
-  "page.booking_requests.stale": "قد لا تكون هذه القائمة حديثة. تحقق من الاتصال."
+  "page.booking_requests.stale": "قد لا تكون هذه القائمة حديثة. تحقق من الاتصال.",
+  "common.open_menu": "فتح القائمة",
+  "page.booking_requests.sound_on": "تشغيل الصوت",
+  "page.booking_requests.sound_off": "إيقاف الصوت",
+  "page.booking_requests.unclaimed": "لم يحضر إلى {count} من الغرف المؤكدة خلال آخر 90 يومًا."
 }

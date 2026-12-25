@@ -235,6 +235,7 @@ If the scheduler is paused, these stop happening silently:
 | Channel availability push | Channels sell stale inventory, and you oversell |
 | Integration failure queue retry | Failed payments and channel messages sit unretried |
 | Booking request expiry | Nothing a guest or the desk sees: a request past its hour is refused and reads as expired without it. Only the stored state stays "Waiting" |
+| Old booking requests | The numbers and messages of guests are kept beyond the days promised in the Administrator Guide, section 10 |
 
 The night audit is **not** scheduled to run itself. It is started by a Night
 Auditor, on purpose: closing a business date over an unresolved exception is

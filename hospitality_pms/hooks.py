@@ -126,6 +126,11 @@ pos_next_customer_annotate = ["hospitality_pms.services.pos_bridge.annotate_till
 # failed integration work sits in the queue unretried -- all silently, which is
 # the worst way for them to fail.
 scheduler_events = {
+	# Once a day: forget the booking requests that came to nothing, and the numbers of
+	# guests whose stay is long over.
+	"daily": [
+		"hospitality_pms.tasks.forget_old_booking_requests",
+	],
 	"cron": {
 		# Every 15 minutes: escalate guest requests past their due time, and write
 		# down the booking requests that expired unanswered.

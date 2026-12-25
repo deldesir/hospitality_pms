@@ -1354,5 +1354,9 @@
   "page.booking_requests.error.already_answered": "This request already has its answer.",
   "page.booking_requests.error.closed": "The hotel no longer sells this stay. Check the rate plans, or decline.",
   "page.booking_requests.error.still_held": "The room is still held for this guest.",
-  "page.booking_requests.stale": "This list may be out of date. Check the connection."
+  "page.booking_requests.stale": "This list may be out of date. Check the connection.",
+  "common.open_menu": "Open the menu",
+  "page.booking_requests.sound_on": "Turn the sound on",
+  "page.booking_requests.sound_off": "Turn the sound off",
+  "page.booking_requests.unclaimed": "Did not come for {count} confirmed rooms in the last 90 days."
 }

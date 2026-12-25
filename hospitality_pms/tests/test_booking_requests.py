@@ -231,9 +231,13 @@ class TestANightAndAMoment(RequestsCase):
 		self.assertEqual(self.reservations(), [])
 
 	def test_expired_at_its_minute_without_the_scheduler(self):
-		for number, kind, last, due in ((MARIE, "night", "17:29:59", "17:30"), (PAUL, "moment", "17:09:59", "17:10")):
+		# one after the other, so that the first is over when the second is counted
+		for number, kind, asked, last, due in (
+			(PAUL, "moment", "17:00", "17:09:59", "17:10"),
+			(MARIE, "night", "17:10", "17:39:59", "17:40"),
+		):
 			with self.subTest(kind):
-				with self.at("17:00"):
+				with self.at(asked):
 					answer = self.ask(number, kind=kind)
 				with self.at(last):
 					self.assertEqual(self.status(answer, number)["state"], "waiting")
@@ -539,14 +543,32 @@ class TestTheKey(RequestsCase):
 		with self.assertRaises(ConfigurationError):
 			make_channel(self.fixtures, self.prop, "RQKY-WEAK", request_key="secret")
 
+	def shown(self, *properties) -> tuple:
+		flags = {row["name"]: row["shows_booking_requests"] for row in properties_api.get_property_context()["properties"]}
+		return tuple(flags[name] for name in properties)
+
+	def test_the_screens_stay_while_something_is_open_on_a_closed_line(self):
+		with self.at("17:00"):
+			waiting, late = self.ask(MARIE), self.ask(PAUL, kind="moment", room=self.two)
+			frappe.db.set_value("Booking Channel", self.channel_name, "is_active", 0)
+			self.assertEqual(self.shown(self.prop), (1,))                      # two requests wait
+			service.confirm(self.row(late))
+			service.decline(self.row(waiting))
+			self.assertEqual(self.shown(self.prop), (1,))                      # a room is held
+		with self.at("18:30"):
+			service.release(self.row(late))
+			self.assertEqual(self.shown(self.prop), (0,))
+			service.message(self.channel, number=MARIE, text="Bonjou")
+			self.assertEqual(self.shown(self.prop), (1,))                      # a message is unread
+			service.close_message(service.get_board(self.prop)["messages"][0]["name"])
+			self.assertEqual(self.shown(self.prop), (0,))
+
 	def test_the_screens_know_which_hotel_a_caller_can_reach(self):
 		without = self.fixtures.property("RW")
 		self.fixtures.booking_channel(without, self.fixtures.room_type(without, "RW"), None)      # a travel site
 
 		def shown():
-			rows = properties_api.get_property_context()["properties"]
-			flags = {row["name"]: row["takes_booking_requests"] for row in rows}
-			return flags[self.prop], flags[without]
+			return self.shown(self.prop, without)
 
 		self.assertEqual(shown(), (1, 0))
 		frappe.db.set_value("Booking Channel", self.channel_name, "is_active", 0)
@@ -619,6 +641,118 @@ class TestTheKey(RequestsCase):
 		):
 			self.assertEqual(outside_bookings.hello(number=MARIE), {"error": "fault"})
 		self.assertEqual(frappe.local.response.pop("http_status_code"), 500)
+
+
+class TestRoomsLeftEmpty(RequestsCase):
+	"""Two confirmed rooms nobody came for, and the number is asked to call."""
+
+	tag = "RQRE"
+
+	def leave_a_room(self, asked: str, start: str, released: str, day=None):
+		with self.at(asked, day):
+			answer = self.ask(kind="moment", start=start, day=day)
+			service.confirm(self.row(answer))
+		with self.at(released, day):
+			service.release(self.row(answer))
+		return self.row(answer)
+
+	def test_the_second_one_sends_the_number_to_the_telephone(self):
+		self.leave_a_room("17:00", "18:00", "18:30")
+		with self.at("18:31"):
+			self.assertEqual(service.hello(self.channel, number=MARIE)["number"]["standing"], "served")
+		self.leave_a_room("18:31", "19:00", "19:30")
+		with self.at("19:31"):
+			self.assertEqual(self.ask(), {"error": "call_only"})
+			self.assertEqual(service.hello(self.channel, number=MARIE)["number"]["standing"], "call_only")
+			self.assertEqual(self.ask(PAUL)["state"], "waiting")
+			(listed,) = service.get_board(self.prop)["call_only"]
+			self.assertEqual((listed["number"], listed["unclaimed"]), (f"+{MARIE}", 2))
+
+			# the reception forgives, and those two no longer count
+			service.set_call_only(listed["name"], False)
+			self.assertEqual(service.get_board(self.prop)["call_only"], [])
+			self.assertEqual(self.ask(room=self.two)["state"], "waiting")
+
+	def test_a_no_show_counts_and_ninety_days_later_nothing_does(self):
+		self.leave_a_room("17:00", "18:00", "18:30")
+		with self.at("18:31"):
+			reservation = service.confirm(self.row(self.ask()))["reservation"]
+			frappe.db.set_value("Reservation", reservation, "reservation_status", "No Show")
+			self.assertEqual(service.hello(self.channel, number=MARIE)["number"]["standing"], "call_only")
+		with self.at("12:00", add_days(self.day, 89)):
+			self.assertEqual(service.hello(self.channel, number=MARIE)["number"]["standing"], "call_only")
+		with self.at("12:00", add_days(self.day, 90)):
+			self.assertEqual(service.hello(self.channel, number=MARIE)["number"]["standing"], "served")
+
+
+class TestWhatIsForgotten(RequestsCase):
+	"""Thirty days, unless the channel says otherwise."""
+
+	tag = "RQFG"
+
+	def forget(self, days: int) -> dict:
+		with self.at("17:01", add_days(self.day, days)):
+			return service.forget_old(self.channel_name)
+
+	def number_of(self, name: str):
+		return frappe.db.get_value(REQUEST, name, "guest_phone")
+
+	def test_what_came_to_nothing_is_deleted(self):
+		with self.at("17:00"):
+			declined, waiting = self.row(self.ask(MARIE)), self.row(self.ask(PAUL))
+			service.decline(declined)
+			for text in ("answered", "unread"):
+				service.message(self.channel, number=MARIE, text=text)
+			messages = {row["message"]: row["name"] for row in service.get_board(self.prop)["messages"]}
+			service.close_message(messages["answered"])
+
+		self.assertEqual(self.forget(29), {"deleted": 0, "cleared": 0})
+		self.assertEqual(self.forget(30), {"deleted": 2, "cleared": 0})
+		left = set(frappe.get_all(REQUEST, filters={"property": self.prop}, pluck="name"))
+		# nobody had answered PAUL: his request has only just been written down as expired
+		self.assertEqual(left, {waiting, messages["unread"]})
+		self.assertEqual(self.forget(60), {"deleted": 1, "cleared": 0})
+		self.assertFalse(frappe.db.exists("Deleted Document", {"deleted_doctype": REQUEST, "deleted_name": declined}))
+
+	def test_the_delay_is_the_channels(self):
+		frappe.db.set_value("Booking Channel", self.channel_name, "keep_days", 3)
+		frappe.clear_document_cache("Booking Channel", self.channel_name)
+		self.addCleanup(frappe.clear_document_cache, "Booking Channel", self.channel_name)
+		with self.at("17:00"):
+			service.decline(self.row(self.ask()))
+		self.assertEqual((self.forget(2)["deleted"], self.forget(3)["deleted"]), (0, 1))
+
+	def test_a_reservation_keeps_its_request_without_the_number(self):
+		with self.at("17:00"):
+			name = self.row(self.ask())
+			reservation = service.confirm(name)["reservation"]
+		# still held, whatever its age: the desk needs the number
+		self.assertEqual(self.forget(40)["cleared"], 0)
+		frappe.db.set_value("Reservation", reservation, "reservation_status", "Checked Out")
+		# he left on the day after, so his thirty days end one day later
+		self.assertEqual(self.forget(31)["cleared"], 0)
+		self.assertEqual(self.forget(32)["cleared"], 1)
+		self.assertFalse(self.number_of(name))
+		self.assertEqual(frappe.db.get_value(REQUEST, name, ["request_state", "reservation"]), ("Confirmed", reservation))
+
+	def test_a_room_left_empty_keeps_its_number_while_it_counts(self):
+		with self.at("17:00"):
+			name = self.row(self.ask())
+			service.confirm(name)
+		with self.at("20:00"):
+			service.release(name)
+		self.assertEqual(self.forget(91)["cleared"], 0)
+		self.assertTrue(self.number_of(name))
+		self.assertEqual(self.forget(92)["cleared"], 1)
+
+	def test_a_number_that_must_call_is_kept_until_it_is_served_again(self):
+		with self.at("17:00"):
+			name = self.row(self.ask())
+			service.decline(name)
+			service.set_call_only(name, True)
+		self.assertEqual(self.forget(200)["deleted"], 0)
+		service.set_call_only(name, False)
+		self.assertEqual(self.forget(200)["deleted"], 1)
 
 
 class TestATravelSiteBooking(RequestsCase):

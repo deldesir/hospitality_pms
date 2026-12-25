@@ -70,7 +70,7 @@
               class="flex flex-wrap items-baseline gap-x-2 text-xs text-ink-gray-6"
             >
               <span class="text-ink-gray-8">{{ entry.dimension }}</span>
-              <span>{{ entry.from_status || '—' }} → {{ entry.to_status }}</span>
+              <span>{{ tv(entry.from_status) || '—' }} → {{ tv(entry.to_status) }}</span>
               <span class="ms-auto">{{ formatDateTime(entry.changed_at) }}</span>
             </li>
           </ul>
@@ -88,7 +88,7 @@ import RoomStatusBadge from '@/components/RoomStatusBadge.vue'
 import { ROOM_DIMENSIONS, roomResource, setRoomStatusResource } from '@/resources/rooms'
 import { normaliseError } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -114,17 +114,17 @@ const dimensions = computed(() => {
   const source = detail.data?.room || props.room || {}
 
   return [
-    { key: 'occupancy', label: t('page.rack.occupancy'), value: source.occupancy_status },
-    { key: 'housekeeping', label: t('page.rack.housekeeping'), value: source.housekeeping_status },
-    { key: 'maintenance', label: t('page.rack.maintenance'), value: source.maintenance_status },
-    { key: 'inventory', label: t('page.rack.inventory'), value: source.inventory_status },
+    { key: 'occupancy', label: t('page.rack.occupancy'), value: tv(source.occupancy_status) },
+    { key: 'housekeeping', label: t('page.rack.housekeeping'), value: tv(source.housekeeping_status) },
+    { key: 'maintenance', label: t('page.rack.maintenance'), value: tv(source.maintenance_status) },
+    { key: 'inventory', label: t('page.rack.inventory'), value: tv(source.inventory_status) },
   ].filter((d) => d.value)
 })
 
 const dimensionOptions = Object.keys(ROOM_DIMENSIONS).map((key) => ({ label: key, value: key }))
 
 const statusOptions = computed(() =>
-  (ROOM_DIMENSIONS[form.dimension] || []).map((value) => ({ label: value, value })),
+  (ROOM_DIMENSIONS[form.dimension] || []).map((value) => ({ label: tv(value), value })),
 )
 
 watch(

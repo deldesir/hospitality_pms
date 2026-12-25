@@ -44,7 +44,7 @@
 import { computed } from 'vue'
 
 import { formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   /** The `guest` block from the workspace payload. */
@@ -124,12 +124,12 @@ const groups = computed(() => [
       {
         key: 'guest_type',
         label: t('page.guest_profile.guest_type'),
-        value: props.standing?.guest_type || DASH,
+        value: tv(props.standing?.guest_type) || DASH,
       },
       {
         key: 'vip_status',
         label: t('page.guest_profile.vip_status'),
-        value: props.standing?.vip_status || DASH,
+        value: tv(props.standing?.vip_status) || DASH,
       },
       {
         key: 'market_segment',

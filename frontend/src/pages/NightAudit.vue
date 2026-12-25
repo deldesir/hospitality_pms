@@ -82,7 +82,7 @@
                   class="mt-1"
                   :theme="auditStatusTheme(audit.audit_status)"
                   variant="subtle"
-                  :label="audit.audit_status"
+                  :label="tv(audit.audit_status)"
                 />
               </div>
 
@@ -208,7 +208,7 @@
                 class="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-surface-white p-3"
               >
                 <div class="min-w-0">
-                  <p class="text-p-sm font-medium text-ink-gray-8">{{ row.type }}</p>
+                  <p class="text-p-sm font-medium text-ink-gray-8">{{ tv(row.type) }}</p>
                   <p class="mt-0.5 text-p-sm text-ink-gray-6">{{ row.description }}</p>
                 </div>
                 <Button variant="subtle" @click="openException(row)">
@@ -250,8 +250,8 @@
             >
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <Badge :theme="severityTheme(row.severity)" variant="subtle" :label="row.severity" />
-                  <span class="text-p-sm font-medium text-ink-gray-8">{{ row.type }}</span>
+                  <Badge :theme="severityTheme(row.severity)" variant="subtle" :label="tv(row.severity)" />
+                  <span class="text-p-sm font-medium text-ink-gray-8">{{ tv(row.type) }}</span>
                   <Badge
                     v-if="row.is_resolved"
                     theme="green"
@@ -336,7 +336,7 @@ import {
 import { property } from '@/stores/property'
 import { normaliseError } from '@/utils/errors'
 import { formatCurrency, formatDate, formatDateTime, formatNumber } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const current = nightAuditCurrentResource()
 const startResource = startNightAuditResource()

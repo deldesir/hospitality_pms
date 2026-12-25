@@ -47,7 +47,7 @@ import OperationalDataTable from '@/components/operational/OperationalDataTable.
 import ErrorState from '@/components/states/ErrorState.vue'
 import PermissionDenied from '@/components/states/PermissionDenied.vue'
 import { formatCurrency, formatDate, formatDateTime } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   /** `entries` from `get_history`, in the order the server sent them. */
@@ -114,8 +114,8 @@ function transitionText(entry) {
   if (!entry.from_status) return t('page.reservation.history.created')
 
   return t('page.reservation.history.transition', {
-    from_status: entry.from_status,
-    to_status: entry.to_status,
+    from_status: tv(entry.from_status),
+    to_status: tv(entry.to_status),
   })
 }
 

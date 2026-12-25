@@ -153,7 +153,7 @@
               -->
               <span class="flex shrink-0 flex-wrap items-center justify-end gap-1">
                 <Badge variant="subtle" theme="gray" :label="group.label" />
-                <Badge v-if="option.status" variant="subtle" theme="blue" :label="option.status" />
+                <Badge v-if="option.status" variant="subtle" theme="blue" :label="tv(option.status)" />
               </span>
             </div>
           </li>
@@ -186,7 +186,7 @@ import {
   operationalSearchResource,
 } from '@/resources/search'
 import { property } from '@/stores/property'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   /**

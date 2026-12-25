@@ -75,7 +75,7 @@
               <Badge
                 :theme="reservationStatusTheme(reservation.reservation_status)"
                 variant="subtle"
-                :label="reservation.reservation_status"
+                :label="tv(reservation.reservation_status)"
               />
             </dd>
           </div>
@@ -109,7 +109,7 @@
         <div class="space-y-4 p-4">
           <!-- The server's reason, in the server's terms. Never re-derived here. -->
           <p v-if="!editable" class="text-p-sm text-ink-gray-6">
-            {{ t('page.reservation.not_editable_here', { status: editability.status }) }}
+            {{ t('page.reservation.not_editable_here', { status: tv(editability.status) }) }}
           </p>
 
           <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
@@ -117,7 +117,7 @@
               <dt class="text-xs uppercase tracking-wide text-ink-gray-5">
                 {{ t('page.reservation_new.reservation_type') }}
               </dt>
-              <dd class="mt-0.5 text-p-sm text-ink-gray-8">{{ reservation.reservation_type || '—' }}</dd>
+              <dd class="mt-0.5 text-p-sm text-ink-gray-8">{{ tv(reservation.reservation_type) || '—' }}</dd>
             </div>
 
             <div class="min-w-0">
@@ -226,7 +226,7 @@ import { computed } from 'vue'
 import MoneyDisplay from '@/components/operational/MoneyDisplay.vue'
 import { reservationStatusTheme } from '@/resources/reservations'
 import { formatCurrency, formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   reservation: { type: Object, required: true },

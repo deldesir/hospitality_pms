@@ -25,7 +25,7 @@
           v-if="standing.vip_status"
           :theme="vipStatusTheme(standing.vip_status)"
           variant="subtle"
-          :label="standing.vip_status"
+          :label="tv(standing.vip_status)"
         />
 
         <!-- Absent, not false: an uncleared caller is told nothing either way. -->
@@ -70,7 +70,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import AlertBadge from '@/components/operational/AlertBadge.vue'
 import { hasField, vipStatusTheme } from '@/resources/guests'
 import { formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   guestName: { type: String, default: '' },

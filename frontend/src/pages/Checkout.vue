@@ -54,7 +54,7 @@
                 :to="{ name: 'Folio', params: { id: row.name } }"
                 class="flex items-center justify-between px-4 py-2 text-p-sm hover:bg-surface-gray-1"
               >
-                <span class="text-ink-blue-3">{{ row.name }} · {{ row.folio_type }}</span>
+                <span class="text-ink-blue-3">{{ row.name }} · {{ tv(row.folio_type) }}</span>
                 <span class="font-medium text-ink-gray-9">
                   {{ formatCurrency(row.balance, summary.data.currency) }}
                 </span>
@@ -219,7 +219,7 @@ import { checkOutResource, checkoutSummaryResource, reverseCheckoutResource } fr
 import { hasField } from '@/resources/guests'
 import { normaliseError } from '@/utils/errors'
 import { formatCurrency, formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const route = useRoute()
 

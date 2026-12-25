@@ -195,6 +195,9 @@ function lineState(line) {
       room_type: line.room_type,
       arrival: line.arrival_date,
       departure: line.departure_date,
+      // Its own room stays in the list, and the hours of a stay for part of a day are the line's.
+      exclude_line: line.name,
+      check_in: 1,
       include_unready: 1,
     })
   }

@@ -172,6 +172,159 @@ describe('a stay sold by the block of hours', () => {
   })
 })
 
+describe('a room type that is full for the night', () => {
+  const card = (wrapper) => wrapper.findAll('button').find((button) => button.text().includes('Standard'))
+  const next = (wrapper) => wrapper.findAll('button').find((button) => button.text() === 'Next')
+
+  beforeEach(() => {
+    res.search = resource({ room_types: { STD: { room_type_name: 'Standard', min_available: 0, bookable: false, fits_occupancy: true } } })
+  })
+
+  it('is sold by the hour in a room that is free for the hours', async () => {
+    const wrapper = await mountOperational(WalkIn)
+    await flush()
+    expect(card(wrapper).text()).toContain('A stay by the hour may still fit')
+    await card(wrapper).trigger('click')
+    await flush()
+    // No room for the night is offered, and the desk is told what to choose.
+    expect(field(wrapper, 'Select a room')).toBeUndefined()
+    expect(wrapper.text()).toContain('Choose a rate plan by the hour or for the day')
+    expect(res.assignable.fetch).not.toHaveBeenCalled()
+
+    field(wrapper, 'Rate plan').vm.$emit('update:modelValue', 'BLOCK')
+    await flush()
+    expect(res.assignable.fetch).toHaveBeenLastCalledWith(
+      expect.objectContaining({ arrival: BUSINESS_DATE, departure: BUSINESS_DATE, arrival_time: '15:05', departure_time: '17:05:00', walk_in: 1 }),
+    )
+    expect(wrapper.text()).not.toContain('Average nightly rate')
+    field(wrapper, 'Select a room').vm.$emit('update:modelValue', 'ROOM-101')
+    await flush()
+    await press(wrapper, 'Next')
+    expect(wrapper.text()).not.toContain('Average nightly rate')
+    await press(wrapper, 'Check in walk-in')
+    expect(res.create.submit).toHaveBeenCalledWith(expect.objectContaining({ room: 'ROOM-101', rate_plan: 'BLOCK' }))
+  })
+
+  it('gives the room back when the plan goes back to nights', async () => {
+    const wrapper = await mountOperational(WalkIn)
+    await chooseTwoHoursThenRoom(wrapper)
+    expect(next(wrapper).attributes('disabled')).toBeUndefined()
+
+    field(wrapper, 'Rate plan').vm.$emit('update:modelValue', '')
+    await flush()
+    expect(field(wrapper, 'Select a room')).toBeUndefined()
+    expect(next(wrapper).attributes('disabled')).toBeDefined()
+
+    field(wrapper, 'Rate plan').vm.$emit('update:modelValue', 'BLOCK')
+    await flush()
+    expect(field(wrapper, 'Select a room').vm.$attrs.modelValue).toBe('')
+  })
+
+  it('stays closed where only nights are sold', async () => {
+    res.plans.data = [{ name: 'NIGHT', rate_plan_name: 'Night', stay_kind: 'Night' }]
+    const wrapper = await mountOperational(WalkIn)
+    await flush()
+
+    expect(card(wrapper).attributes('disabled')).toBeDefined()
+    expect(card(wrapper).text()).toContain('Not bookable for these dates')
+  })
+})
+
+/** The type, the plan sold by two hours, then the room. */
+async function chooseTwoHoursThenRoom(wrapper) {
+  await flush()
+  await wrapper.findAll('button').find((b) => b.text().includes('Standard')).trigger('click')
+  await flush()
+  field(wrapper, 'Rate plan').vm.$emit('update:modelValue', 'BLOCK')
+  await flush()
+  field(wrapper, 'Select a room').vm.$emit('update:modelValue', 'ROOM-101')
+  await flush()
+}
+
+/** A request that fails as the page's do: the last answer stays, and the error is kept. */
+function failing(it, message) {
+  return async () => {
+    it.error = { messages: [message] }
+    throw it.error
+  }
+}
+
+describe('the price and the rooms of a stay by the hour', () => {
+  const next = (wrapper) => wrapper.findAll('button').find((button) => button.text() === 'Next')
+  const timeTo = async (wrapper, value) => {
+    field(wrapper, 'From (time)').vm.$emit('update:modelValue', value)
+    await flush()
+  }
+
+  it('says why no room is left when the hours are counted out', async () => {
+    const wrapper = await mountOperational(WalkIn)
+    await chooseTwoHoursThenRoom(wrapper)
+    res.assignable.fetch.mockImplementation(failing(res.assignable, 'Only 0 room(s) of type Standard are free'))
+    await timeTo(wrapper, '16:00')
+
+    expect(wrapper.text()).toContain('Only 0 room(s) of type Standard are free')
+    expect(next(wrapper).attributes('disabled')).toBeDefined()
+  })
+
+  it('keeps the room while an hour is typed again', async () => {
+    const wrapper = await mountOperational(WalkIn)
+    await chooseTwoHoursThenRoom(wrapper)
+    const lists = res.assignable.fetch.mock.calls.length
+    const answer = res.quote.fetch.getMockImplementation()
+
+    res.quote.fetch.mockImplementation(failing(res.quote, 'An hourly stay needs an arrival time'))
+    await timeTo(wrapper, '')
+    expect(res.assignable.fetch).toHaveBeenCalledTimes(lists)                    // nothing says which hours to ask for
+    expect(wrapper.text()).toContain('The free rooms are listed once the hours have a price')
+    expect(next(wrapper).attributes('disabled')).toBeDefined()
+
+    res.quote.fetch.mockImplementation((params) => ((res.quote.error = null), answer(params)))
+    await timeTo(wrapper, '18:00')
+    expect(field(wrapper, 'Select a room').vm.$attrs.modelValue).toBe('ROOM-101')
+    expect(next(wrapper).attributes('disabled')).toBeUndefined()
+  })
+
+  it('asks once for changes made together, and in the order they are made', async () => {
+    const wrapper = await mountOperational(WalkIn)
+    await chooseTwoHoursThenRoom(wrapper)
+    expect(res.quote.fetch.mock.calls.filter(([params]) => params.rate_plan === 'BLOCK')).toHaveLength(1)
+
+    const answers = []
+    res.assignable.fetch.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    await timeTo(wrapper, '16:00')
+    await timeTo(wrapper, '19:00')
+    expect(answers).toHaveLength(1)                                              // 19:00 waits for the answer to 16:00
+    answers[0]()
+    await flush()
+    expect(answers).toHaveLength(2)
+    expect(res.assignable.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ arrival_time: '19:00' }))
+  })
+
+  it('waits for the plans before the rooms of a draft', async () => {
+    window.sessionStorage.setItem(
+      'hpms:walk-in-draft',
+      JSON.stringify({
+        step: 3,
+        draft: {
+          guest: 'G-1', guest_name: 'Passing guest', departure_date: '2026-08-09', adults: 1,
+          room_type: 'STD', room: 'ROOM-101', rate_plan: 'BLOCK', arrival_time: '15:00', blocks: 1,
+        },
+      }),
+    )
+    const plans = res.plans.data
+    res.plans.data = null
+    const wrapper = await mountOperational(WalkIn)
+    await flush()
+    expect(res.assignable.fetch).not.toHaveBeenCalled()
+
+    res.plans.data = plans
+    await flush()
+    expect(res.assignable.fetch).toHaveBeenCalledTimes(1)
+    await press(wrapper, 'Check in walk-in')
+    expect(res.create.submit).toHaveBeenCalledWith(expect.objectContaining({ room: 'ROOM-101', arrival_time: '15:00' }))
+  })
+})
+
 describe('a walk-in opened from the page of a guest', () => {
   const draft = () => JSON.parse(window.sessionStorage.getItem('hpms:walk-in-draft'))
 

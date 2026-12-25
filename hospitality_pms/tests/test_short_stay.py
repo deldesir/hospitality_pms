@@ -24,6 +24,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, get_system_timezone, getdate
 
+from hospitality_pms.api import availability as availability_api
 from hospitality_pms.api import reservations as reservations_api
 from hospitality_pms.api import stays as stays_api
 from hospitality_pms.hospitality_night_audit.report.occupancy_and_revenue import occupancy_and_revenue
@@ -418,6 +419,45 @@ class TestShortStays(IntegrationTestCase):
 		self.pair_for(together, "20:00", "22:00")
 		self.assertEqual(self.available_night(self.pair, together), 1)
 
+	def test_the_room_list_follows_the_hours(self):
+		"""The second room is booked for the evening, and the afternoon is still for sale in it."""
+		day = add_days(self.today, 174)
+		first, second = self.pair_rooms
+		evening = self.pair_for(day, "20:00", "22:00", room=1)
+
+		def listed(**asked):
+			rows = availability_api.assignable_rooms(
+				**{"arrival": str(day), "departure": str(day), "room_type": self.pair, "property": self.prop, "include_unready": 1, **asked}
+			)
+			return [row["name"] for row in rows]
+
+		self.assertEqual(listed(departure=str(add_days(day, 1))), [first])                       # the night
+		self.assertEqual(listed(arrival_time="14:00", departure_time="16:00"), [second, first])   # the shared one first
+		self.assertEqual(listed(arrival_time="19:00", departure_time="21:00"), [first])
+		self.assertEqual(listed(), [first])                                                      # no hours: all day
+		self.assertEqual(listed(exclude_line=self.line_of(evening)["name"]), [first, second])    # its own room is among them
+		afternoon = self.pair_for(day, "14:00", "16:00")
+		line = self.line_of(afternoon)["name"]
+		self.assertEqual(listed(exclude_line=line), [second, first])                             # with the hours of the line
+		night = self.confirmed(self.pair, self.night_pair, arrival=add_days(day, -1), departure=add_days(day, 1), arrival_time="23:00:00")
+		self.assertEqual(listed(exclude_line=self.line_of(night)["name"]), [first])               # a night line has no hours
+
+	def test_the_hours_of_a_walk_in_are_counted_before_its_rooms_are_listed(self):
+		"""One room and a night booked in it, with no room given yet. The room looks free until the count is asked."""
+		day = add_days(self.today, 176)
+		self.confirmed(self.single, self.night_single, arrival=day, departure=add_days(day, 1))
+
+		def listed(start, end, **asked):
+			rows = availability_api.assignable_rooms(
+				str(day), str(day), self.single, self.prop, include_unready=1, arrival_time=start, departure_time=end, **asked
+			)
+			return [row["name"] for row in rows]
+
+		self.assertEqual(listed("14:00", "16:00"), self.single_rooms)
+		with self.assertRaisesRegex(AvailabilityError, "between 14:00 and 16:00"):
+			listed("14:00", "16:00", walk_in=1)
+		self.assertEqual(listed("12:00", "14:00", walk_in=1), self.single_rooms)                 # over before the night begins
+
 	def test_a_stay_across_two_others_needs_one_more_room(self):
 		day = add_days(self.today, 158)
 		self.pair_for(day, "15:00", "17:00")
@@ -789,7 +829,7 @@ class TestEachSideOfTheNightAudit(LateHours, IntegrationTestCase):
 	def test_after_midnight_the_room_is_offered_from_the_end_of_the_hours(self):
 		stay = self.sold_at_half_past_midnight()
 
-		def offered(arrival_time, departure_time):
+		def offered(arrival_time, departure_time, **asked):
 			rooms = get_assignable_rooms(
 				self.world.property,
 				self.world.room_type,
@@ -798,11 +838,45 @@ class TestEachSideOfTheNightAudit(LateHours, IntegrationTestCase):
 				allow_unready_housekeeping=True,
 				arrival_time=arrival_time,
 				departure_time=departure_time,
+				**asked,
 			)
 			return {room["name"] for room in rooms}
 
 		self.assertNotIn(stay.room, offered("01:00:00", "03:00:00"))
 		self.assertIn(stay.room, offered("02:30:00", "04:30:00"))
+		self.assertNotIn(stay.room, offered("02:30:00", "04:30:00", taken_now=True))      # the guest has not left yet
+
+	def test_a_guest_who_changes_room_is_offered_the_rooms_of_the_same_hours(self):
+		"""In the first room from 00:30 to 02:30. The second is booked for 01:00, the third for 03:00."""
+		stay = self.sold_at_half_past_midnight()
+		for room, start in ((1, "01:00:00"), (2, "03:00:00")):
+			booking = frappe.get_doc(
+				{
+					"doctype": "Reservation", "property": self.world.property, "reservation_status": "Draft", "reservation_type": "Individual",
+					"guest": self.world.fixtures.guest(f"Next{room}"), "arrival_date": self.morning, "departure_date": self.morning,
+					"rooms": [
+						{
+							"room_type": self.world.room_type, "rooms": 1, "adults": 1, "rate_plan": self.hourly,
+							"arrival_date": self.morning, "departure_date": self.morning, "arrival_time": start,
+						}
+					],
+				}
+			).insert(ignore_permissions=True)
+			self.world.fixtures.track_fresh("Reservation", booking.name, {"Reservation Log": "reservation"})
+			reservation_service.confirm(booking.name)
+			reservation_service.assign_room(booking.name, booking.rooms[0].name, self.world.rooms[room])
+			self.addCleanup(self.cancelled, booking.name)
+		frappe.db.commit()
+
+		with self.at(self.morning, "00:45"):                                # the screen asks from the business date
+			rows = availability_api.assignable_rooms(
+				str(self.evening), str(self.morning), self.world.room_type, self.world.property, include_unready=1, stay=stay.name
+			)
+		self.assertEqual([row["name"] for row in rows], [self.world.rooms[room] for room in (2, 3, 4)])
+
+	def cancelled(self, reservation):
+		reservation_service.cancel(reservation, reason="Test")
+		frappe.db.commit()
 
 	def test_after_midnight_the_money_is_on_the_day_still_open(self):
 		stay = self.sold_at_half_past_midnight()

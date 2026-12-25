@@ -27,6 +27,11 @@ msgstr " (dérogation de surréservation : {0})"
 msgid "(profile default)"
 msgstr "(défaut du profil)"
 
+#: hospitality_pms/services/pos_bridge.py:218
+#, python-brace-format
+msgid "({0} refunded at the till)"
+msgstr "({0} remboursés à la caisse)"
+
 #. Header text in the Finance and Audit Workspace
 #. Header text in the Front Office Workspace
 #. Header text in the Housekeeping Workspace
@@ -405,6 +410,10 @@ msgstr "Un motif est obligatoire pour contre-passer des frais."
 #: hospitality_pms/services/stays.py:986
 msgid "A reason is required to reverse a checkout."
 msgstr "Un motif est obligatoire pour annuler un check-out."
+
+#: hospitality_pms/services/folio.py:463
+msgid "A reason is required to reverse a payment."
+msgstr "Un motif est obligatoire pour contre-passer un paiement."
 
 #: hospitality_pms/services/availability.py:540
 msgid "A reason is required to sell beyond the available rooms."
@@ -2009,6 +2018,11 @@ msgstr "Le canal {0} n'a aucune correspondance de chambre active pour le code {1
 #, python-brace-format
 msgid "Channel {0} sent no verifiable signature."
 msgstr "Le canal {0} n'a envoyé aucune signature vérifiable."
+
+#: hospitality_pms/hospitality_setup/doctype/property/property.py:189
+#, python-brace-format
+msgid "Channel {0} takes booking requests and asks guests to call this property. Keep a telephone number, or close the channel first."
+msgstr "Le canal {0} reçoit des demandes de réservation et invite les clients à appeler cet établissement. Gardez un numéro de téléphone, ou fermez d'abord le canal."
 
 #: hospitality_pms/hospitality_folio/report/guest_ledger/guest_ledger.py:226
 msgid "Charge"
@@ -4465,6 +4479,11 @@ msgstr "Le folio {0} a {1} frais qui n'ont pas atteint ERPNext. Comptabilisez le
 msgid "Folio {0} is closed and cannot take payments."
 msgstr "Le folio {0} est clôturé et ne peut pas recevoir de paiements."
 
+#: hospitality_pms/services/folio.py:471
+#, python-brace-format
+msgid "Folio {0} is closed; its payments cannot be reversed."
+msgstr "Le folio {0} est clôturé, ses paiements ne peuvent plus être contre-passés."
+
 #: hospitality_pms/services/folio.py:668
 #, python-brace-format
 msgid "Folio {0} is {1} and cannot be merged."
@@ -4474,6 +4493,11 @@ msgstr "Le folio {0} est {1} et ne peut pas être fusionné."
 #, python-brace-format
 msgid "Folio {0} is {1} and cannot take new charges."
 msgstr "Le folio {0} est {1} et ne peut pas recevoir de nouveaux frais."
+
+#: hospitality_pms/services/pos_bridge.py:350
+#, python-brace-format
+msgid "Folio {0} is {1}: receipt {2} was counted when the guest settled and cannot be cancelled. Refund the guest instead."
+msgstr "Le folio {0} est {1} : le ticket {2} a été compté quand le client a réglé et ne peut pas être annulé. Remboursez plutôt le client."
 
 #: hospitality_pms/services/pos_bridge.py:180
 #, python-brace-format
@@ -8309,6 +8333,11 @@ msgstr "Date du paiement"
 msgid "Payment Entry"
 msgstr "Écriture de paiement"
 
+#: hospitality_pms/services/pos_bridge.py:341
+#, python-brace-format
+msgid "Payment Entry {0} cancelled"
+msgstr "Écriture de paiement {0} annulée"
+
 #. Label of the payment_method (Select) field in DocType 'Folio Payment'
 #: hospitality_pms/hospitality_folio/doctype/folio_payment/folio_payment.json:64
 msgid "Payment Method"
@@ -8379,6 +8408,11 @@ msgstr "Le paiement {0} n'appartient pas au folio {1}."
 #, python-brace-format
 msgid "Payment {0} has already been posted to ERPNext and cannot be moved between folios."
 msgstr "Le paiement {0} a déjà été comptabilisé dans ERPNext et ne peut pas être déplacé entre folios."
+
+#: hospitality_pms/services/folio.py:469
+#, python-brace-format
+msgid "Payment {0} has already been reversed."
+msgstr "Le paiement {0} a déjà été contre-passé."
 
 #. Label of the payments_section (Section Break) field in DocType 'Guest Folio'
 #. Label of the payments (Table) field in DocType 'Guest Folio'
@@ -10991,6 +11025,11 @@ msgstr "Le type de chambre {0} est fermé à la vente le {1}."
 #, python-brace-format
 msgid "Room type {0} on line {1} does not belong to property {2}."
 msgstr "Le type de chambre {0} de la ligne {1} n'appartient pas à l'établissement {2}."
+
+#: hospitality_pms/services/pos_bridge.py:385
+#, python-brace-format
+msgid "Room {0}"
+msgstr "Chambre {0}"
 
 #: hospitality_pms/hospitality_rooms/doctype/room_block/room_block.py:132
 #, python-brace-format
@@ -13937,4 +13976,3 @@ msgstr "{0} : chambre {1} le {2}, de {3} à {4}"
 #, python-brace-format
 msgid "{0}: {1} is a {2} policy and cannot be used here."
 msgstr "{0} : {1} est une politique de type {2} et ne peut pas être utilisée ici."
-

@@ -554,8 +554,11 @@ class TestEachSideOfTheNightAudit(LateHours, IntegrationTestCase):
 		# that is occupied or dirty, whatever the date of the stay.
 		frappe.db.rollback()
 		in_house = {"property": self.world.property, "stay_status": ("in", ("In House", "Due Out"))}
-		for name in frappe.get_all("Stay", filters=in_house, pluck="name"):
-			self.check_out(frappe.get_doc("Stay", name))
+		for stay in frappe.get_all("Stay", filters=in_house, fields=["name", "folio"]):
+			due = flt(frappe.db.get_value("Guest Folio", stay.folio, "balance"))
+			if due:                                                      # a night is charged by the audit only
+				folio_service.post_payment(stay.folio, due, "Cash", idempotency_key=f"test:left:{stay.name}")
+			checkout_service.check_out(stay.name)
 		for room in self.world.rooms:
 			room_service.set_status(room, room_service.HOUSEKEEPING, "Clean", reason="Cleaned")
 		frappe.db.commit()

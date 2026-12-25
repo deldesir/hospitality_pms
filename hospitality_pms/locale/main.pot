@@ -6665,6 +6665,11 @@ msgstr ""
 msgid "Maps one folio charge type onto the ERPNext item and accounts it should post as, within a Posting Profile. A charge type left unmapped falls back to the profile's own default item and accounts."
 msgstr ""
 
+#: hospitality_pms/services/night_audit.py
+#, python-brace-format
+msgid "Marked as a no-show by night audit {0}."
+msgstr ""
+
 #. Label of the market_segment (Data) field in DocType 'Guest'
 #. Label of the market_segment (Data) field in DocType 'Rate Plan'
 #. Label of the market_segment (Data) field in DocType 'Reservation'

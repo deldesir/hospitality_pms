@@ -6667,6 +6667,11 @@ msgstr "Manuel"
 msgid "Maps one folio charge type onto the ERPNext item and accounts it should post as, within a Posting Profile. A charge type left unmapped falls back to the profile's own default item and accounts."
 msgstr "Fait correspondre un type de frais de folio à l'article et aux comptes ERPNext sous lesquels il doit être comptabilisé, au sein d'un Profil de comptabilisation. Un type de frais sans correspondance retombe sur l'article et les comptes par défaut du profil."
 
+#: hospitality_pms/services/night_audit.py
+#, python-brace-format
+msgid "Marked as a no-show by night audit {0}."
+msgstr "Marquée en no-show par l'audit de nuit {0}."
+
 #. Label of the market_segment (Data) field in DocType 'Guest'
 #. Label of the market_segment (Data) field in DocType 'Rate Plan'
 #. Label of the market_segment (Data) field in DocType 'Reservation'

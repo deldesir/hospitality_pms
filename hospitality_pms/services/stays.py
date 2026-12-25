@@ -21,6 +21,7 @@ from hospitality_pms.services import rooms as room_service
 from hospitality_pms.services.availability import (
 	authorise_overbooking,
 	check_availability,
+	decide,
 	lock_room_type,
 	nights_between,
 	overbooking_evidence,
@@ -228,13 +229,29 @@ def check_in(
 				),
 				exc=HospitalityPMSError,
 			)
-		early_check = short_stay.check_early_arrival(
+
+		def count_early() -> list[dict]:
+			check = short_stay.check_early_arrival(
+				reservation_doc.property,
+				line.room_type,
+				early,
+				exclude_line=room_line,
+				overbooking=cint(get_property(reservation_doc.property).overbooking_limit) if allow_overbooking else 0,
+				current=True,
+			)
+			return [check] if check else []
+
+		# The stay is sold already, so the plan of the rooms only finds the one the count missed.
+		early_check = decide(
 			reservation_doc.property,
 			line.room_type,
-			early,
+			[{**line.as_dict(), "assigned_room": room}],
+			count_early,
+			allow_overbooking=allow_overbooking,
 			exclude_line=room_line,
-			overbooking=cint(get_property(reservation_doc.property).overbooking_limit) if allow_overbooking else 0,
 			current=True,
+			since=early.start,
+			may_refuse=False,
 		)
 
 	# Assigning through the reservation service re-checks the clash, property and
@@ -282,8 +299,8 @@ def check_in(
 		}
 	)
 
-	if early_check and early_check["min_available"] < 1 and overbooking_reason:
-		_log_overbooking_override(stay, [early_check], overbooking_reason, action="Early check-in")
+	if early_check and early_check[0]["min_available"] < 1 and overbooking_reason:
+		_log_overbooking_override(stay, early_check, overbooking_reason, action="Early check-in")
 
 	for companion in companions or []:
 		stay.append("companions", companion)
@@ -661,42 +678,72 @@ def change_room(
 	# Every other line of the booking keeps its room, so none is left out of the count.
 	if cross_type:
 		overbooking = cint(get_property(doc.property).overbooking_limit) if allow_overbooking else 0
-		check_start = max(getdate(business_date), interval_start)
-		if interval_start == interval_end:                              # a short stay needs its hours
-			short_stay.check_short_availability(
-				doc.property,
-				target_type,
-				interval_start,
-				*short_stay.span(doc.get("arrival_time"), doc.get("departure_time")),
-				exclude_line=line_name,
-				current=True,
-				overbooking=overbooking,
-			)
-		elif check_start < interval_end:
-			check_availability(
-				doc.property,
-				target_type,
-				check_start,
-				interval_end,
-				rooms=1,
-				allow_overbooking=allow_overbooking,
-				current=True,
-			)
 
-		# The hours from now to check-in time belong to none of these nights, nor do those of
-		# the last morning. Short stays are sold in them.
-		if hours:
-			short_stay.check_short_availability(
-				doc.property,
-				target_type,
-				hours.day,
-				hours.start,
-				hours.end,
-				exclude_line=line_name,
-				current=True,
-				overbooking=overbooking,
-				cleaned_after=hours.day != interval_end,
-			)
+		def count_move() -> list[dict]:
+			found = []
+			check_start = max(getdate(business_date), interval_start)
+			if interval_start == interval_end:                              # a short stay needs its hours
+				found.append(
+					short_stay.check_short_availability(
+						doc.property,
+						target_type,
+						interval_start,
+						*short_stay.span(doc.get("arrival_time"), doc.get("departure_time")),
+						exclude_line=line_name,
+						current=True,
+						overbooking=overbooking,
+					)
+				)
+			elif check_start < interval_end:
+				found.append(
+					check_availability(
+						doc.property,
+						target_type,
+						check_start,
+						interval_end,
+						rooms=1,
+						allow_overbooking=allow_overbooking,
+						current=True,
+					)
+				)
+
+			# The hours from now to check-in time belong to none of these nights, nor do those of
+			# the last morning. Short stays are sold in them.
+			if hours:
+				found.append(
+					short_stay.check_short_availability(
+						doc.property,
+						target_type,
+						hours.day,
+						hours.start,
+						hours.end,
+						exclude_line=line_name,
+						current=True,
+						overbooking=overbooking,
+						cleaned_after=hours.day != interval_end,
+					)
+				)
+			return found
+
+		moving = frappe._dict(
+			arrival_date=interval_start,
+			departure_date=interval_end,
+			arrival_time=doc.get("arrival_time"),
+			departure_time=doc.get("departure_time"),
+			assigned_room=new_room,
+		)
+		decide(
+			doc.property,
+			target_type,
+			[moving],
+			count_move,
+			allow_overbooking=allow_overbooking,
+			exclude_line=line_name,
+			current=True,
+			refusal=_(
+				"The rooms of type {0} still free are needed for stays already sold. Choose a room of another type."
+			).format(target_type),
+		)
 
 	previous_room = doc.room
 
@@ -858,24 +905,41 @@ def extend_stay(
 	# a lock serialises without refreshing: an extension that queued behind a
 	# confirmation would otherwise count the house as it stood before that
 	# confirmation committed, and take the room it had just sold (N1).
-	check = check_availability(
-		doc.property,
-		doc.room_type,
-		current_departure,
-		new_departure,
-		rooms=1,
-		allow_overbooking=allow_overbooking,
-		current=True,
-	)
+	def count_extension() -> list[dict]:
+		found = check_availability(
+			doc.property,
+			doc.room_type,
+			current_departure,
+			new_departure,
+			rooms=1,
+			allow_overbooking=allow_overbooking,
+			current=True,
+		)
 
-	# The day the guest was to leave now falls inside the stay, its hours between
-	# check-out and check-in included. No night counts them, and short stays are sold there.
-	short_stay.check_turnover_hours(
+		# The day the guest was to leave now falls inside the stay, its hours between
+		# check-out and check-in included. No night counts them, and short stays are sold there.
+		short_stay.check_turnover_hours(
+			doc.property,
+			doc.room_type,
+			current_departure,
+			exclude_line=target["reservation_room_line"],
+			overbooking=found["overbooking_limit"] if allow_overbooking else 0,
+		)
+		return [found]
+
+	extended = frappe._dict(arrival_date=doc.arrival_date, departure_date=new_departure, assigned_room=doc.room)
+	[check] = decide(
 		doc.property,
 		doc.room_type,
-		current_departure,
+		[extended],
+		count_extension,
+		allow_overbooking=allow_overbooking,
 		exclude_line=target["reservation_room_line"],
-		overbooking=check["overbooking_limit"] if allow_overbooking else 0,
+		current=True,
+		refusal=_(
+			"The rooms of type {0} are needed for stays already sold if this guest stays until {1}. "
+			"Choose an earlier departure, or move the guest to another room type first."
+		).format(doc.room_type, new_departure),
 	)
 
 	# Room-type capacity and this particular room are different questions, and

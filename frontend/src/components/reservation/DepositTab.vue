@@ -134,7 +134,7 @@
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">
               {{ t('page.reservation.deposit.guarantee') }}
             </dt>
-            <dd class="mt-0.5 text-p-sm text-ink-gray-8">{{ reservation.guarantee_type || '—' }}</dd>
+            <dd class="mt-0.5 text-p-sm text-ink-gray-8">{{ tv(reservation.guarantee_type) || '—' }}</dd>
           </div>
 
           <div class="min-w-0">
@@ -157,7 +157,7 @@ import MoneyDisplay from '@/components/operational/MoneyDisplay.vue'
 import OperationalDataTable from '@/components/operational/OperationalDataTable.vue'
 import { hasField } from '@/resources/guests'
 import { formatCurrency, formatDate, formatDateTime } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   reservation: { type: Object, required: true },

@@ -66,7 +66,7 @@
                 <Badge
                   :theme="reservationStatusTheme(row.reservation_status)"
                   variant="subtle"
-                  :label="row.reservation_status"
+                  :label="tv(row.reservation_status)"
                 />
               </td>
               <td class="p-2 text-end whitespace-nowrap">
@@ -92,7 +92,7 @@ import LoadingState from '@/components/states/LoadingState.vue'
 import { reservationListResource, reservationStatusTheme } from '@/resources/reservations'
 import { property } from '@/stores/property'
 import { formatCurrency, formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const router = useRouter()
 const list = reservationListResource()
@@ -102,7 +102,7 @@ const filters = reactive({ search: '', status: '', from_date: '', to_date: '' })
 const statusOptions = [
   { label: t('page.reservations.all_statuses'), value: '' },
   ...['Draft', 'Tentative', 'Confirmed', 'Guaranteed', 'Waitlisted', 'Checked In', 'Checked Out', 'Cancelled', 'No Show'].map(
-    (value) => ({ label: value, value }),
+    (value) => ({ label: tv(value), value }),
   ),
 ]
 

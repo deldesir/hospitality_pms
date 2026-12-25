@@ -43,7 +43,7 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { PAYER_OPTIONS, postAdjustmentResource } from '@/resources/folio'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 import { useOperationKey } from '@/utils/operationKey'
 
 const props = defineProps({
@@ -71,7 +71,7 @@ function blankForm() {
 
 const form = reactive(blankForm())
 
-const payerOptions = PAYER_OPTIONS.map((value) => ({ label: value, value }))
+const payerOptions = PAYER_OPTIONS.map((value) => ({ label: tv(value), value }))
 
 const canSubmit = computed(
   () => form.amount !== '' && form.amount !== null && Boolean(form.description.trim()) && Boolean(form.reason.trim()),

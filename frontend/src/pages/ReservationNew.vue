@@ -207,7 +207,7 @@ import { property } from '@/stores/property'
 import { normaliseError } from '@/utils/errors'
 import { formatCurrency, formatDate } from '@/utils/format'
 import { defaultStayRange } from '@/utils/operationalDate'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const router = useRouter()
 
@@ -256,7 +256,7 @@ const reservationTypeOptions = [
   'Walk In',
   'Direct Website',
   'OTA',
-].map((value) => ({ label: value, value }))
+].map((value) => ({ label: tv(value), value }))
 
 const roomTypeChoices = computed(() => {
   const types = search.data?.room_types || {}

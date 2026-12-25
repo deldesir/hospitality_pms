@@ -82,7 +82,7 @@
             class="ms-1"
             :theme="vipStatusTheme(row.vip_status)"
             variant="subtle"
-            :label="row.vip_status"
+            :label="tv(row.vip_status)"
           />
         </template>
 
@@ -226,7 +226,7 @@ import { STAY_OPERATION_ROLES, stayStatusTheme } from '@/resources/stays'
 import { property } from '@/stores/property'
 import { session } from '@/stores/session'
 import { formatCurrency, formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const router = useRouter()
 const board = departuresBoardResource()
@@ -342,7 +342,7 @@ const detailItems = computed(() => {
   if (!row) return []
 
   return [
-    { label: t('page.departures.status'), value: row.stay_status },
+    { label: t('page.departures.status'), value: tv(row.stay_status) },
     { label: t('page.stay.arrival'), value: formatDate(row.arrival_date) },
     { label: t('page.stay.departure'), value: formatDate(row.departure_date) },
     { label: t('page.departures.nights'), value: String(row.nights ?? '') },

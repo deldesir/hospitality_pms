@@ -72,7 +72,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import FolioBalance from '@/components/operational/FolioBalance.vue'
 import { PAYER_OPTIONS, PAYMENT_METHOD_OPTIONS, PAYMENT_TYPE_OPTIONS, postPaymentResource } from '@/resources/folio'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 import { useOperationKey } from '@/utils/operationKey'
 
 const props = defineProps({
@@ -142,9 +142,9 @@ function blankForm() {
 
 const form = reactive(blankForm())
 
-const paymentTypeOptions = PAYMENT_TYPE_OPTIONS.map((value) => ({ label: value, value }))
-const paymentMethodOptions = PAYMENT_METHOD_OPTIONS.map((value) => ({ label: value, value }))
-const payerOptions = PAYER_OPTIONS.map((value) => ({ label: value, value }))
+const paymentTypeOptions = PAYMENT_TYPE_OPTIONS.map((value) => ({ label: tv(value), value }))
+const paymentMethodOptions = PAYMENT_METHOD_OPTIONS.map((value) => ({ label: tv(value), value }))
+const payerOptions = PAYER_OPTIONS.map((value) => ({ label: tv(value), value }))
 
 const canSubmit = computed(() => form.amount !== '' && form.amount !== null && Number(form.amount) > 0)
 

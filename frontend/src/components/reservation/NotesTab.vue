@@ -64,7 +64,7 @@
 
     <!-- The server's reason for the read-only rendering above. -->
     <p v-if="!editable" class="text-p-sm text-ink-gray-6 lg:col-span-2">
-      {{ t('page.reservation.not_editable_here', { status: editability.status }) }}
+      {{ t('page.reservation.not_editable_here', { status: tv(editability.status) }) }}
     </p>
   </div>
 </template>
@@ -73,7 +73,7 @@
 import { FormControl } from 'frappe-ui'
 import { computed } from 'vue'
 
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   reservation: { type: Object, required: true },

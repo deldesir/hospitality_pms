@@ -32,7 +32,7 @@
         <Badge
           :theme="reservationStatusTheme(reservation.reservation_status)"
           variant="subtle"
-          :label="reservation.reservation_status"
+          :label="tv(reservation.reservation_status)"
         />
 
         <!-- Only transitions the server says are reachable are offered. -->
@@ -142,7 +142,7 @@ import PageHeader from '@/components/PageHeader.vue'
 import MoneyDisplay from '@/components/operational/MoneyDisplay.vue'
 import { reservationStatusTheme } from '@/resources/reservations'
 import { formatDate, formatDateTime } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   /** The reservation's own allow-listed fields, exactly as the server sent them. */

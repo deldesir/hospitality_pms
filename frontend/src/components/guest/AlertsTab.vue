@@ -30,9 +30,9 @@
           <Badge
             :theme="alertSeverityTheme(alert.severity)"
             variant="subtle"
-            :label="alert.severity"
+            :label="tv(alert.severity)"
           />
-          <span class="text-p-sm font-medium text-ink-gray-8">{{ alert.alert_type }}</span>
+          <span class="text-p-sm font-medium text-ink-gray-8">{{ tv(alert.alert_type) }}</span>
 
           <span v-if="alert.valid_upto" class="text-xs text-ink-gray-5">
             {{ t('page.guest_profile.alert_valid_upto') }}: {{ formatDate(alert.valid_upto) }}
@@ -51,7 +51,7 @@ import { Badge } from 'frappe-ui'
 import EmptyState from '@/components/states/EmptyState.vue'
 import { alertSeverityTheme } from '@/resources/guests'
 import { formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 defineProps({
   /** Active alerts only; the server has already filtered them. */

@@ -15,8 +15,8 @@
 
       <div v-else-if="request" class="space-y-4">
         <div class="flex flex-wrap items-center gap-2">
-          <Badge :theme="requestStatusTheme(request.request_status)" variant="subtle" :label="request.request_status" />
-          <Badge :theme="priorityTheme(request.priority)" variant="subtle" :label="request.priority" />
+          <Badge :theme="requestStatusTheme(request.request_status)" variant="subtle" :label="tv(request.request_status)" />
+          <Badge :theme="priorityTheme(request.priority)" variant="subtle" :label="tv(request.priority)" />
           <Badge v-if="request.request_type === 'Complaint'" theme="red" variant="subtle" :label="t('page.guest_services.complaint')" />
           <span
             v-if="sla.minutes !== null"
@@ -218,7 +218,7 @@ import {
   startGuestRequestResource,
 } from '@/resources/guestServices'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

@@ -42,7 +42,7 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { STAY_NOTE_TYPES, addStayNoteResource } from '@/resources/stays'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -62,7 +62,7 @@ const saving = ref(false)
 const errorMessage = ref('')
 const form = reactive({ note_type: STAY_NOTE_TYPES[0], note: '' })
 
-const typeOptions = STAY_NOTE_TYPES.map((value) => ({ label: value, value }))
+const typeOptions = STAY_NOTE_TYPES.map((value) => ({ label: tv(value), value }))
 
 watch(
   () => [props.modelValue, props.stay?.name],

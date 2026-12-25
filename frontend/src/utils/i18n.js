@@ -14,8 +14,12 @@ import { computed, reactive } from 'vue'
 import ar from '@/locales/ar.json'
 import en from '@/locales/en.json'
 import fr from '@/locales/fr.json'
+import frValues from '@/locales/values.fr.json'
 
 const messages = { en, ar, fr }
+
+/** Words for stored values, keyed by the value itself. A language may have none. */
+const storedValues = { fr: frValues }
 
 const RTL_LOCALES = new Set(['ar', 'he', 'fa', 'ur'])
 
@@ -44,6 +48,16 @@ export function t(key, params) {
   }
 
   return text
+}
+
+/**
+ * The word for a value the server stores: a status, a type, a priority.
+ *
+ * The value travels and is compared as stored; only its label is translated.
+ * One without a word in the active language is shown as stored.
+ */
+export function tv(value) {
+  return storedValues[state.locale]?.[value] ?? value
 }
 
 /**

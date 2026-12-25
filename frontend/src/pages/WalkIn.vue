@@ -11,7 +11,8 @@
   * The arrival date is the property's **business date**, read from
     `walk_in.get_walk_in_context` and shown read-only. A property that has not
     run its Night Audit is still working yesterday, and a browser clock has no
-    way to know that.
+    way to know that. Hours are the exception: they are placed on the calendar,
+    and the day comes back with the price, worked out by the server.
   * Room types come back from `availability.search` already carrying `bookable`
     and `fits_occupancy`; this screen renders those flags, it does not re-derive
     them. Rooms come from `availability.assignable_rooms`.
@@ -351,12 +352,12 @@
                 </div>
                 <div class="flex justify-between gap-3">
                   <dt class="text-ink-gray-5">{{ t('page.walk_in.arrival') }}</dt>
-                  <dd class="text-end text-ink-gray-8">{{ formatDate(businessDate) }}</dd>
+                  <dd class="text-end text-ink-gray-8">{{ formatDate(arrivalDate) }}</dd>
                 </div>
                 <div class="flex justify-between gap-3">
                   <dt class="text-ink-gray-5">{{ t('page.walk_in.departure') }}</dt>
                   <dd class="text-end text-ink-gray-8">
-                    {{ formatDate(shortKind ? businessDate : draft.departure_date) }}
+                    {{ formatDate(shortKind ? arrivalDate : draft.departure_date) }}
                     <template v-if="shortKind && quote.data?.departure_time">
                       {{ t(quote.data.ends_next_day ? 'page.walk_in.until_next_day' : 'page.walk_in.until', { time: hhmm(quote.data.departure_time) }) }}
                     </template>
@@ -577,6 +578,8 @@ const selectedPlan = computed(() => (ratePlans.data || []).find((row) => row.nam
 const shortKind = computed(() =>
   selectedPlan.value?.stay_kind && selectedPlan.value.stay_kind !== 'Night' ? selectedPlan.value.stay_kind : '',
 )
+// The day the hours fall on, which is not the business date between midnight and the night audit.
+const arrivalDate = computed(() => (shortKind.value && quote.data?.lines?.[0]?.rate_date) || businessDate.value)
 // Frappe serialises a Time as 'H:MM:SS' without a leading zero; an <input type=time> wants 'HH:MM'.
 const hhmm = (value) => {
   if (!value) return ''
@@ -774,6 +777,7 @@ function runQuote() {
     room_type: draft.room_type,
     arrival: businessDate.value,
     departure: shortKind.value ? businessDate.value : draft.departure_date,
+    walk_in: 1,
     rate_plan: draft.rate_plan || undefined,
     adults: draft.adults,
     children: draft.children,
@@ -849,6 +853,9 @@ function startAnother() {
     room_type: '',
     room: '',
     rate_plan: '',
+    arrival_time: '',
+    departure_time: '',
+    blocks: 1,
     billing_instructions: '',
     special_requests: '',
     allow_unready: false,
@@ -897,9 +904,10 @@ async function submit() {
   }
 }
 
-// A short-stay plan ends on the business date: the quote and the check-in send that date. The
-// dates of the search stay as they are, so the room already chosen is kept. The hours take
-// their defaults from the plan, or from the property's clock for a stay sold by the block.
+// A short-stay plan asks for no night: the quote and the check-in send the business date as the
+// departure, and the server finds the day of the hours on the property's clock. The dates of the
+// search stay as they are, so the room already chosen is kept. The hours take their defaults
+// from the plan, or from the property's clock for a stay sold by the block.
 function takePlanHours() {
   if (!shortKind.value) return
   if (shortKind.value === 'Day Use') {

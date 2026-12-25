@@ -79,6 +79,7 @@ def clock(property_name: str, day, hours: str):
 	with (
 		patch("hospitality_pms.services.property.now_datetime", return_value=stored),
 		patch("hospitality_pms.services.booking_requests.now_datetime", return_value=stored),
+		patch("hospitality_pms.services.stays.now_datetime", return_value=stored),
 	):
 		yield
 
@@ -855,13 +856,13 @@ class TestHalfPastMidnight(IntegrationTestCase):
 			self.assertEqual(service.cancel(self.channel, code=answer["code"], number=MARIE), {"error": "too_late"})
 		frappe.db.commit()
 
-		# the audit of the evening does not call it late: its hours are the next day's
+		# the audit of the evening calls it late once 02:30 has passed, not before
 		audit = night_audit_service.start(self.world.property)
-		night_audit_service.review(audit)
-		self.assertNotIn(
-			stay.name,
-			frappe.get_all("Night Audit Exception", filters={"parent": audit, "exception_type": "Unsettled Departure"}, pluck="reference_name"),
-		)
+		for hours, is_late in (("01:30", False), ("03:00", True)):
+			with clock(self.world.property, self.morning, hours):
+				night_audit_service.review(audit)
+			late = frappe.get_all("Night Audit Exception", filters={"parent": audit, "exception_type": "Unsettled Departure"}, pluck="reference_name")
+			self.assertEqual(stay.name in late, is_late, hours)
 		folio_service.post_payment(stay.folio, 40, "Cash", idempotency_key=f"test:pay:{stay.name}")
 		frappe.db.commit()
 

@@ -35,6 +35,12 @@ that is after the business date. Deriving arrival from `nowdate()` would make
 walk-ins fail at exactly the hotels that are running late - the ones busiest at
 the desk.
 
+A walk-in by the hour is the exception. A night belongs to the hotel's day; two
+hours sold at 00:30 belong to the date on the wall, whichever day the hotel is
+still on, and dated on the business date they would be counted twenty-four hours
+from where the guest is. `stay_dates` reads that date from the property's clock,
+and check-in posts the charge to the business date that is open.
+
 Why the whole thing is one savepoint
 ------------------------------------
 Confirmation holds inventory. Check-in is what puts a body in the room. If
@@ -50,10 +56,11 @@ from frappe import _
 from frappe.utils import add_days, flt, getdate
 
 from hospitality_pms.services import reservations as reservation_service
+from hospitality_pms.services import short_stay
 from hospitality_pms.services import stays as stay_service
 from hospitality_pms.services.base import transaction
 from hospitality_pms.services.exceptions import throw
-from hospitality_pms.services.property import get_business_date, get_property
+from hospitality_pms.services.property import get_business_date, get_local_now, get_property
 
 ROOM_DOCTYPE = "Hotel Room"
 ROOM_LINE_DOCTYPE = "Reservation Room"
@@ -89,6 +96,28 @@ def get_context(property_name: str) -> dict:
 		"default_departure_date": str(getdate(add_days(business_date, 1))),
 		"currency": get_property(property_name).currency,
 	}
+
+
+def stay_dates(
+	property_name: str, departure_date, rate_plan: str | None = None, *, arrival_time=None, departure_time=None, blocks: int = 1
+) -> tuple:
+	"""The arrival and departure dates of a stay sold at the desk now.
+
+	Nights start on the business date and end on `departure_date`. A day use or hourly plan
+	sells one date, the one its hours fall on by the property's clock; `departure_date` then
+	only says that no night is asked for, so a form opened before the night audit closed the
+	day still sells after it.
+	"""
+	business_date = get_business_date(property_name)
+	departure_date = getdate(departure_date)
+	if departure_date > business_date or not short_stay.is_short_plan(rate_plan):
+		return business_date, departure_date
+
+	start, _end = short_stay.window_for(
+		rate_plan, arrival_time=arrival_time, departure_time=departure_time, blocks=blocks
+	)
+	day = short_stay.day_of(start, get_local_now(property_name))
+	return day, day
 
 
 # ---------------------------------------------------------------------------
@@ -189,9 +218,15 @@ def create_walk_in(
 	if not room_type or not room:
 		throw(_("A room type and a specific room are required for a walk-in."))
 
-	# "Today" is the property's operating day, never the server's calendar day.
-	arrival_date = get_business_date(property_name)
-	departure_date = getdate(departure_date)
+	# "Today" is the property's operating day for a night, and the day on its wall for hours.
+	arrival_date, departure_date = stay_dates(
+		property_name,
+		departure_date,
+		rate_plan,
+		arrival_time=arrival_time,
+		departure_time=departure_time,
+		blocks=blocks,
+	)
 
 	_assert_stay_dates(arrival_date, departure_date)
 	_assert_room_matches(property_name, room, room_type)

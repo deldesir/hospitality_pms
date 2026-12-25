@@ -566,6 +566,20 @@ describe('the end of a short stay on the board', () => {
     expect(board.fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('marks a stay sold after midnight while the board is still on the day before', async () => {
+    // Sold at 00:30 on the 9th until 02:30, before the night audit of the 8th. 02:30 in Doha is 23:30 UTC.
+    const stay = { arrival_date: '2026-08-09', departure_date: '2026-08-09', ends_at: '2026-08-09T02:30:00+03:00' }
+    at('2026-08-08T23:29:00Z')
+    board.data = boardData([short(stay)])
+    const wrapper = await mountOperational(InHouse)
+    expect(bodyText(wrapper)).toContain('09 Aug 2026 02:30')
+    expect(bodyText(wrapper)).not.toContain('Time is up')
+
+    at('2026-08-08T23:30:00Z')
+    await flush(wrapper)
+    expect(bodyText(wrapper)).toContain('Time is up')
+  })
+
   it('opens on the stays past their hour when the dashboard asks for them', async () => {
     at('2026-08-08T23:00:00Z')
     board.data = boardData([short(), night()])

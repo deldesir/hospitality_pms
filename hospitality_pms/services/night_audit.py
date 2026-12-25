@@ -38,7 +38,7 @@ from hospitality_pms.services.base import (
 	transaction,
 )
 from hospitality_pms.services.exceptions import NightAuditError, throw
-from hospitality_pms.services.property import BUSINESS_DATE_FLAG, get_business_date, get_property
+from hospitality_pms.services.property import BUSINESS_DATE_FLAG, get_business_date, get_local_now, get_property
 
 AUDIT_DOCTYPE = "Night Audit"
 
@@ -204,18 +204,35 @@ def review(audit: str) -> dict:
 			},
 		)
 
+	# A guest by the night is late when the day being closed is the day of departure. Hours are
+	# over on the clock instead: a stay from 23:00 to 01:00 is not late at midnight, and one sold
+	# at 00:30, dated on the day after the one being closed, is late from the end of its hours.
+	now = get_local_now(doc.property)
+	time_zone = get_property(doc.property).time_zone
 	overdue = frappe.get_all(
 		stay_service.STAY_DOCTYPE,
 		filters={
 			"property": doc.property,
 			"stay_status": ("in", (stay_service.IN_HOUSE, stay_service.DUE_OUT)),
-			"departure_date": ("<=", business_date),
+			"departure_date": ("<=", max(business_date, now.date())),
 		},
-		fields=["name", "guest_name", "room", "departure_date", "stay_kind", "arrival_time", "departure_time"],
+		fields=[
+			"name",
+			"guest_name",
+			"room",
+			"arrival_date",
+			"departure_date",
+			"stay_kind",
+			"arrival_time",
+			"departure_time",
+			"checked_in_on",
+		],
 	)
 	for row in overdue:
-		if getdate(row["departure_date"]) == business_date and short_stay.ends_next_day(row):
-			continue      # an hourly stay sold past midnight is not late yet
+		hours_end = short_stay.hours_end(row, time_zone)
+		in_time = hours_end > now if hours_end else getdate(row["departure_date"]) > business_date
+		if in_time:
+			continue
 		doc.append(
 			"audit_exceptions",
 			{
@@ -229,7 +246,7 @@ def review(audit: str) -> dict:
 				# room number is what they walk to - while the guest's identity
 				# travels in the gated `reference` instead.
 				"description": _("Stay {0} in room {1} was due to depart on {2} and is still in house.").format(
-					row["name"], row["room"], row["departure_date"]
+					row["name"], row["room"], f"{hours_end:%Y-%m-%d %H:%M}" if hours_end else row["departure_date"]
 				),
 				"severity": "Warning",
 			},

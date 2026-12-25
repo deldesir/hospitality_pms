@@ -16,11 +16,15 @@ Two things this module deliberately does NOT do:
   and nothing else - see its docstring.
 """
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import frappe
 from frappe import _
-from frappe.utils import get_datetime, now_datetime
+from frappe.utils import get_datetime, get_system_timezone, now_datetime
 
 from hospitality_pms.integrations.hardware import get_door_lock_adapter, get_id_scanner_adapter
+from hospitality_pms.services import short_stay
 from hospitality_pms.services.base import lock_document
 from hospitality_pms.services.exceptions import ConfigurationError, HospitalityPMSError, IntegrationError, throw
 from hospitality_pms.services.property import get_property
@@ -78,9 +82,12 @@ def _resolve_scanner_device(property_name: str) -> str:
 
 
 def _default_valid_until(stay_doc) -> str:
-	"""The stay's departure at the property's check-out time."""
-	check_out_time = get_property(stay_doc.property).check_out_time
-	return get_datetime(f"{stay_doc.departure_date} {check_out_time}")
+	"""The stay's departure at the property's check-out time, or the end of a short stay's hours."""
+	property_doc = get_property(stay_doc.property)
+	hours_end = short_stay.ends_at(stay_doc, property_doc.time_zone)
+	if hours_end:      # in the site's zone, as the card's first instant is
+		return datetime.fromisoformat(hours_end).astimezone(ZoneInfo(get_system_timezone())).replace(tzinfo=None)
+	return get_datetime(f"{stay_doc.departure_date} {property_doc.check_out_time}")
 
 
 # ---------------------------------------------------------------------------

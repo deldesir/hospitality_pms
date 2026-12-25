@@ -1299,9 +1299,11 @@
   "page.reservation_new.departure_time": "Until (time)",
   "page.reservation_new.blocks": "Blocks of {hours} h",
   "page.reservation_new.until": "until {time}",
+  "page.reservation_new.until_next_day": "until {time} the next day",
   "page.walk_in.short_stay_note": "{kind}: a same-day stay. Departure is today; give the hours.",
   "page.walk_in.arrival_time": "From (time)",
   "page.walk_in.departure_time": "Until (time)",
   "page.walk_in.blocks": "Blocks of {hours} h",
-  "page.walk_in.until": "until {time}"
+  "page.walk_in.until": "until {time}",
+  "page.walk_in.until_next_day": "until {time} the next day"
 }

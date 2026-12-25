@@ -512,7 +512,7 @@ msgid "A shift cannot start and end at the same time."
 msgstr ""
 
 #: hospitality_pms/services/short_stay.py:155
-msgid "A short stay ends on its own day; these hours run past midnight."
+msgid "An hourly stay is shorter than a day: sell nights instead."
 msgstr ""
 
 #. Description of a DocType

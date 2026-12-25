@@ -1299,9 +1299,11 @@
   "page.reservation_new.departure_time": "Jusqu'à (heure)",
   "page.reservation_new.blocks": "Blocs de {hours} h",
   "page.reservation_new.until": "jusqu'à {time}",
+  "page.reservation_new.until_next_day": "jusqu'à {time} le lendemain",
   "page.walk_in.short_stay_note": "{kind} : un séjour sur la journée. Le départ est aujourd'hui ; indiquez les heures.",
   "page.walk_in.arrival_time": "De (heure)",
   "page.walk_in.departure_time": "Jusqu'à (heure)",
   "page.walk_in.blocks": "Blocs de {hours} h",
-  "page.walk_in.until": "jusqu'à {time}"
+  "page.walk_in.until": "jusqu'à {time}",
+  "page.walk_in.until_next_day": "jusqu'à {time} le lendemain"
 }

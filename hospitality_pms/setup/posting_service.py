@@ -57,11 +57,14 @@ POSTING_SERVICE_ROLE = "Hospitality Posting Service"
 
 #: The identity itself. Not a person, and not signed in to.
 #:
-#: `.invalid` is the RFC 2606 reserved TLD: it is guaranteed never to resolve,
-#: so this address can never receive mail or be mistaken for a real mailbox.
-#: Frappe requires a syntactically valid address, and this is the honest way to
-#: give it one.
-POSTING_SERVICE_USER = "hospitality.posting.service@hospitality-pms.invalid"
+#: `.example` is reserved by RFC 2606: no mailbox can exist under it, so this
+#: address can never receive mail or be mistaken for a real one. `.invalid` is
+#: reserved too, but Frappe keeps it for its own standard users.
+POSTING_SERVICE_USER = "hospitality.posting.service@hospitality-pms.example"
+
+#: The identity of sites set up before the address moved. It stays on record as
+#: the author of what it posted, disabled and without its role.
+FORMER_POSTING_SERVICE_USER = "hospitality.posting.service@hospitality-pms.invalid"
 
 #: Exactly what the validated call path was observed to require - read only,
 #: each entry earned by a reproduced failure rather than granted in advance.
@@ -373,8 +376,26 @@ def _narrow_service_row(doctype: str, permlevel: int, ptype: str):
 	frappe.clear_cache(doctype=doctype)
 
 
+def _retire_former_user():
+	"""Disable the identity an earlier version set up, and take its role away."""
+	if not frappe.db.exists("User", FORMER_POSTING_SERVICE_USER):
+		return
+
+	user = frappe.get_doc("User", FORMER_POSTING_SERVICE_USER)
+
+	if not user.enabled and not user.roles:
+		return
+
+	user.enabled = 0
+	user.roles = []
+	user.flags.ignore_permissions = True
+	user.save(ignore_permissions=True)
+
+
 def _ensure_user() -> str:
 	"""The identity: enabled, no desk, no password, one role."""
+	_retire_former_user()
+
 	if not frappe.db.exists("User", POSTING_SERVICE_USER):
 		user = frappe.new_doc("User")
 		user.email = POSTING_SERVICE_USER

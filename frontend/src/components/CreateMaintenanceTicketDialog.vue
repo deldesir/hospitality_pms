@@ -70,7 +70,7 @@ import {
 } from '@/resources/maintenance'
 import { property } from '@/stores/property'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -103,9 +103,9 @@ function emptyForm() {
 
 const form = reactive(emptyForm())
 
-const categoryOptions = TICKET_CATEGORIES.map((value) => ({ label: value, value }))
-const typeOptions = TICKET_TYPES.map((value) => ({ label: value, value }))
-const priorityOptions = TICKET_PRIORITIES.map((value) => ({ label: value, value }))
+const categoryOptions = TICKET_CATEGORIES.map((value) => ({ label: tv(value), value }))
+const typeOptions = TICKET_TYPES.map((value) => ({ label: tv(value), value }))
+const priorityOptions = TICKET_PRIORITIES.map((value) => ({ label: tv(value), value }))
 
 watch(
   () => props.modelValue,

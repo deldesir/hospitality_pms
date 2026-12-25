@@ -56,7 +56,7 @@
               <Badge
                 :theme="paymentStateTheme(transaction?.transaction_status)"
                 variant="subtle"
-                :label="transaction?.transaction_status || '—'"
+                :label="tv(transaction?.transaction_status) || '—'"
               />
             </dd>
           </div>
@@ -111,7 +111,7 @@ import { computed, reactive, watch } from 'vue'
 import MoneyDisplay from '@/components/operational/MoneyDisplay.vue'
 import { paymentStateTheme, refundPaymentResource, remainingRefundable } from '@/resources/payments'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 import { useOperationKey } from '@/utils/operationKey'
 
 const props = defineProps({

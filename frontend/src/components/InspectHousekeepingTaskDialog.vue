@@ -76,7 +76,7 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { inspectHousekeepingTaskResource } from '@/resources/housekeeping'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -99,7 +99,7 @@ const form = reactive({ passed: true, notes: '' })
 const roomLabel = computed(() => {
   const task = props.task
   if (!task) return ''
-  return `${task.room || ''} · ${task.task_type || ''}`
+  return `${task.room || ''} · ${tv(task.task_type) || ''}`
 })
 
 const canSubmit = computed(() => form.passed || form.notes.trim().length > 0)

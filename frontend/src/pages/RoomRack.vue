@@ -51,7 +51,7 @@
               />
             </span>
             <span class="mt-1 block truncate text-xs text-ink-gray-6">
-              {{ room.occupancy_status }} · {{ room.housekeeping_status }}
+              {{ tv(room.occupancy_status) }} · {{ tv(room.housekeeping_status) }}
             </span>
             <span v-if="room.blocking_reason" class="mt-0.5 block truncate text-xs text-ink-red-3">
               {{ room.blocking_reason }}
@@ -76,7 +76,7 @@ import ErrorState from '@/components/states/ErrorState.vue'
 import LoadingState from '@/components/states/LoadingState.vue'
 import { roomRackResource } from '@/resources/rooms'
 import { property } from '@/stores/property'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const rack = roomRackResource()
 const detailOpen = ref(false)

@@ -90,7 +90,7 @@
                     class="shrink-0"
                     :theme="vipStatusTheme(row.vip_status)"
                     variant="subtle"
-                    :label="row.vip_status"
+                    :label="tv(row.vip_status)"
                   />
                   <!-- Presence and grade only. The alert text stays behind the
                        guest endpoints that authorise reading it. -->
@@ -126,7 +126,7 @@ import DashboardCard from '@/components/dashboard/DashboardCard.vue'
 import AlertBadge from '@/components/operational/AlertBadge.vue'
 import FolioBalance from '@/components/operational/FolioBalance.vue'
 import { vipStatusTheme } from '@/resources/guests'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   /** The `stays` block of an in-house board response. */

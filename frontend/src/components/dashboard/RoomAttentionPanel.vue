@@ -101,7 +101,7 @@
                     data-attention-chip
                     theme="gray"
                     variant="subtle"
-                    :label="chip"
+                    :label="tv(chip)"
                   />
                 </span>
               </td>
@@ -126,7 +126,7 @@ import { RouterLink } from 'vue-router'
 
 import DashboardCard from '@/components/dashboard/DashboardCard.vue'
 import { BLOCKING_INVENTORY } from '@/components/dashboard/theme'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   /** Every room of the property, flattened from a room rack response. */
@@ -239,7 +239,7 @@ const ranked = computed(() => {
         theme: REASON_THEME.arrival_blocked,
         // No status on the row at all still has an honest answer: the server said
         // the room is not ready, which is what the desk is being told here.
-        label: reason ? reason.status : t('page.arrivals.not_ready'),
+        label: reason ? tv(reason.status) : t('page.arrivals.not_ready'),
       },
       chips: reason ? secondaryChips(arrival, reason.status) : [],
     })
@@ -272,7 +272,7 @@ const ranked = computed(() => {
       guest_name: '',
       reason: {
         theme: reason.dimension === 'housekeeping' ? REASON_THEME.vacant_not_ready : REASON_THEME[reason.dimension],
-        label: reason.status,
+        label: tv(reason.status),
       },
       chips: secondaryChips(room, reason.status),
     })

@@ -75,14 +75,14 @@
               <td class="p-2 font-medium text-ink-gray-9">{{ row.name }}</td>
               <td class="p-2">{{ row.room || '—' }}</td>
               <td v-if="showGuest" class="p-2">{{ row.guest_name || '—' }}</td>
-              <td class="p-2">{{ row.order_type }}</td>
+              <td class="p-2">{{ tv(row.order_type) }}</td>
               <td class="p-2">{{ row.item_count }}</td>
               <td class="p-2 whitespace-nowrap">{{ formatDateTime(row.ordered_on) }}</td>
               <td class="p-2">
                 <Badge
                   :theme="orderStatusTheme(row.order_status)"
                   variant="subtle"
-                  :label="row.order_status"
+                  :label="tv(row.order_status)"
                 />
               </td>
               <td class="p-2 text-end whitespace-nowrap">
@@ -113,7 +113,7 @@ import { KITCHEN_ROLES, orderBoardResource, orderStatusTheme } from '@/resources
 import { property } from '@/stores/property'
 import { session } from '@/stores/session'
 import { formatCurrency, formatDateTime } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const board = orderBoardResource()
 

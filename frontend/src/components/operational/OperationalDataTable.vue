@@ -118,7 +118,7 @@
                     v-else-if="column.type === 'badge' && hasValue(row, column)"
                     variant="subtle"
                     :theme="badgeTheme(row, column)"
-                    :label="String(valueOf(row, column))"
+                    :label="String(tv(valueOf(row, column)))"
                   />
                   <span v-else>{{ display(row, column) }}</span>
                 </slot>
@@ -197,7 +197,7 @@
                     v-else-if="column.type === 'badge' && hasValue(row, column)"
                     variant="subtle"
                     :theme="badgeTheme(row, column)"
-                    :label="String(valueOf(row, column))"
+                    :label="String(tv(valueOf(row, column)))"
                   />
                   <span v-else>{{ display(row, column) }}</span>
                 </slot>
@@ -278,7 +278,7 @@ import LoadingState from '@/components/states/LoadingState.vue'
 import PermissionDenied from '@/components/states/PermissionDenied.vue'
 import { normaliseError } from '@/utils/errors'
 import { formatDate, formatNumber } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   /** Column descriptions, already translated by the page. */

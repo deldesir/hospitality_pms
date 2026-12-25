@@ -55,13 +55,13 @@
                 :title="t('page.housekeeping.due_in_marker')"
               />
             </span>
-            <Badge :theme="priorityTheme(task.priority)" variant="subtle" :label="task.priority" />
+            <Badge :theme="priorityTheme(task.priority)" variant="subtle" :label="tv(task.priority)" />
           </div>
 
-          <p class="mt-1 text-p-sm text-ink-gray-7">{{ task.task_type }}</p>
+          <p class="mt-1 text-p-sm text-ink-gray-7">{{ tv(task.task_type) }}</p>
 
           <div class="mt-3 flex items-center justify-between gap-2">
-            <Badge :theme="taskStatusTheme(task.task_status)" variant="subtle" :label="task.task_status" />
+            <Badge :theme="taskStatusTheme(task.task_status)" variant="subtle" :label="tv(task.task_status)" />
             <span class="truncate text-p-sm text-ink-gray-6">
               {{ task.assigned_to || t('page.housekeeping.unassigned') }}
             </span>
@@ -96,7 +96,7 @@ import ErrorState from '@/components/states/ErrorState.vue'
 import LoadingState from '@/components/states/LoadingState.vue'
 import { housekeepingBoardResource, priorityRank, priorityTheme, taskStatusTheme } from '@/resources/housekeeping'
 import { property } from '@/stores/property'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const board = housekeepingBoardResource()
 

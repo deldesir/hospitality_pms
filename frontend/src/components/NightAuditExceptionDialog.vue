@@ -4,8 +4,8 @@
     <template #body-content>
       <div v-if="exception" class="space-y-3">
         <div class="flex items-center gap-2">
-          <Badge :theme="severityTheme(exception.severity)" variant="subtle" :label="exception.severity" />
-          <span class="text-p-sm font-medium text-ink-gray-8">{{ exception.type }}</span>
+          <Badge :theme="severityTheme(exception.severity)" variant="subtle" :label="tv(exception.severity)" />
+          <span class="text-p-sm font-medium text-ink-gray-8">{{ tv(exception.type) }}</span>
         </div>
         <p class="text-p-sm text-ink-gray-6">{{ exception.description }}</p>
 
@@ -41,7 +41,7 @@ import { computed, ref, watch } from 'vue'
 
 import { resolveExceptionResource, severityTheme } from '@/resources/nightAudit'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

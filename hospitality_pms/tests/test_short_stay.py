@@ -386,13 +386,15 @@ class TestShortStays(IntegrationTestCase):
 		self.assertEqual(frappe.db.count("Folio Charge", {"parent": stay.folio, "charge_type": "Day Use"}), 1)
 
 
-class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
-	"""One stay from 23:00 to 01:00, with the business date closed while the guest is in the room."""
+class LateHours:
+	"""A small hotel of its own that sells blocks of two hours."""
+
+	codes = ()
 
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		cls.world = NightAuditWorld("LATE", "LT", rooms=5)
+		cls.world = NightAuditWorld(*cls.codes, rooms=5)
 		cls.world.fixtures.rate_plan(cls.world.property, cls.world.room_type, base_rate=40, code="LH", stay_kind="Hourly", block_hours=2)
 		cls.hourly = frappe.get_all("Rate Plan", filters={"property": cls.world.property, "stay_kind": "Hourly"}, pluck="name")[0]
 		profile = frappe.get_doc("Posting Profile", cls.world.profile)
@@ -419,6 +421,12 @@ class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
 		)
 		frappe.db.commit()
 		return frappe.get_doc("Stay", result["stay"])
+
+
+class TestAStayPastMidnightAndTheNightAudit(LateHours, IntegrationTestCase):
+	"""One stay from 23:00 to 01:00, with the business date closed while the guest is in the room."""
+
+	codes = ("LATE", "LT")
 
 	def late_departures(self, audit):
 		return frappe.get_all(
@@ -450,6 +458,15 @@ class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
 		self.assertAlmostEqual(flt(frappe.db.get_value("Guest Folio", late.folio, "balance")), 0.0)
 		self.charged_once(late, sold_on)
 
+	def charged_once(self, stay, sold_on):
+		charges = frappe.get_all("Folio Charge", filters={"parent": stay.folio}, fields=["charge_type", "amount", "business_date", "description"])
+		self.assertIn("23:00 to 01:00", charges[0].description)
+		self.assertEqual([(c.charge_type, flt(c.amount), getdate(c.business_date)) for c in charges], [("Hourly", 40.0, sold_on)])
+
+
+class TestWhenTheHoursEnd(LateHours, IntegrationTestCase):
+	codes = ("ENDS", "EN")
+
 	def came(self, stay, local):
 		"""Set the check-in at this hour of the property's clock, stored as every timestamp is."""
 		zone = ZoneInfo(frappe.db.get_value("Property", self.world.property, "time_zone"))
@@ -477,8 +494,3 @@ class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
 		self.came(small_hours.name, f"{after} 00:31:00")
 		self.assertEqual(getdate(small_hours.arrival_date), sold_on)
 		self.assertTrue(stays_api.get_stay(small_hours.name)["stay"]["ends_at"].startswith(f"{after}T02:30:00"))
-
-	def charged_once(self, stay, sold_on):
-		charges = frappe.get_all("Folio Charge", filters={"parent": stay.folio}, fields=["charge_type", "amount", "business_date", "description"])
-		self.assertIn("23:00 to 01:00", charges[0].description)
-		self.assertEqual([(c.charge_type, flt(c.amount), getdate(c.business_date)) for c in charges], [("Hourly", 40.0, sold_on)])

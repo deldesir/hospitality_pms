@@ -690,8 +690,31 @@ To open a channel for requests:
 | A Night Is Held Until | 20:00 | The same, for a night, on the day of arrival. |
 | Requests per Number per Day | 5 | Beyond it the number is asked to call. Also the most messages a number can leave in a day. |
 | Days Ahead / Most Nights in a Request | 30 / 7 | Farther or longer stays are refused. |
+| Days a Request Is Kept | 30 | See below. |
 | Calls per Minute | 120 | For the whole channel. |
 | Map Link | empty | Given to the caller with the address. |
+
+A number whose confirmed room was left empty twice in the last 90 days, released
+by the reception or marked as a no-show, is asked to call. The reception can
+accept its requests again on the Requests page, and those rooms then stop
+counting.
+
+#### What is kept, and for how long
+
+A job runs once a day on every channel, active or not.
+
+| What | Kept |
+|---|---|
+| A request declined, expired, or cancelled before the answer | Deleted after the days set on the channel, 30 by default |
+| A message the reception has closed | Deleted after the same days |
+| A message still unread | Until somebody closes it, then the same days |
+| A request that became a reservation | The row stays, as the origin of the reservation. The number and the message are removed from it the same days after the stay |
+| The number of a confirmed room left empty | 90 days after the stay, the time it counts against the number |
+| A number that must call | Until the reception accepts its requests again |
+
+The reservation and the guest record it created follow the rules of every other
+booking. No copy of a deleted request is kept in the site. Backups keep theirs
+until they are rotated.
 
 #### The six calls
 

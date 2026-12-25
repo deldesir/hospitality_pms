@@ -21,7 +21,8 @@
 
     <div class="flex min-w-0 flex-1 flex-col">
       <div class="flex items-center gap-2 bg-navy-900 px-3 py-2 md:hidden">
-        <Button variant="ghost" :aria-label="t('app.name')" @click="drawerOpen = true">
+        <!-- `label` and not `aria-label`: the Button writes its own from it. -->
+        <Button variant="ghost" :label="t('common.open_menu')" @click="drawerOpen = true">
           <template #icon><FeatherIcon name="menu" class="size-4 text-white" /></template>
         </Button>
         <span class="truncate text-base font-semibold text-white">{{ t('app.name') }}</span>

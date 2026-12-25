@@ -22,6 +22,8 @@ import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
+import { setLocale } from '@/utils/i18n'
+
 import { mountOperational, OPERATIONAL_ROUTES, resetStores, stubProperty, stubSession } from '../helpers'
 
 const { default: AppLayout } = await import('@/components/AppLayout.vue')
@@ -118,6 +120,21 @@ describe('Shell global search', () => {
 
     expect(wrapper.findComponent({ name: 'AppSidebar' }).exists()).toBe(true)
     expect(wrapper.text()).toContain('Hospitality PMS')
+  })
+})
+
+describe('The menu button of a small screen', () => {
+  it.each([
+    ['en', 'Open the menu'],
+    ['fr', 'Ouvrir le menu'],
+    ['ar', 'فتح القائمة'],
+  ])('has a name in %s', async (language, name) => {
+    setLocale(language)
+    const wrapper = await mountShell('/arrivals')
+
+    // Read off the button itself: the UI kit writes `aria-label` from its own
+    // `label`, and drops one passed to it.
+    expect(wrapper.find(`button[aria-label="${name}"]`).exists()).toBe(true)
   })
 })
 

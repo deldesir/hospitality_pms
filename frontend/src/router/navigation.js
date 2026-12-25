@@ -105,7 +105,7 @@ export const navigation = [
     to: { name: 'BookingRequests' },
     icon: 'message-circle',
     roles: FRONT_DESK_ROLES,
-    needs: 'takes_booking_requests',
+    needs: 'shows_booking_requests',
     group: 'bookings',
   },
   {

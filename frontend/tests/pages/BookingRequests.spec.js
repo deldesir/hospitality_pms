@@ -32,6 +32,9 @@ vi.mock('@/resources/bookingRequests', async (importOriginal) => ({
   bookingRequestActions: () => actions,
 }))
 
+const { playChime } = vi.hoisted(() => ({ playChime: vi.fn().mockResolvedValue(true) }))
+vi.mock('@/utils/chime', () => ({ playChime }))
+
 const { default: BookingRequests } = await import('@/pages/BookingRequests.vue')
 const { default: BookingRequestSignal } = await import('@/components/BookingRequestSignal.vue')
 const { default: AppSidebar } = await import('@/components/AppSidebar.vue')
@@ -103,10 +106,12 @@ async function open(lists) {
 
 beforeEach(() => {
   resetStores()
-  stubProperty({ takes_booking_requests: 1 })
+  stubProperty({ shows_booking_requests: 1 })
   stubSession(['Front Office Agent'])
   bookingRequests.stop()
-  bookingRequests.state.seen = []
+  window.localStorage.clear()
+  Object.assign(bookingRequests.state, { seen: [], sound: true })
+  playChime.mockClear()
   Object.assign(board, { data: null, loading: false, error: null })
   board.fetch.mockReset().mockResolvedValue(null)
   pending.fetch.mockReset().mockResolvedValue(pendingData(null, 0))
@@ -227,6 +232,19 @@ describe('the page of booking requests', () => {
     expect(actions.closeMessage.submit).toHaveBeenCalledWith({ request: 'MSG-1' })
   })
 
+  it('says why a number must call when it left rooms empty', async () => {
+    const wrapper = await open({
+      call_only: [
+        { name: 'ROW-8', number: '+15550005555', unclaimed: 0 },
+        { name: 'ROW-9', number: '+15550004444', unclaimed: 2 },
+      ],
+    })
+    const [marked, empty] = wrapper.findAll('[data-list="call-only"] li').map((item) => item.text())
+
+    expect(marked).not.toContain('Did not come')
+    expect(empty).toContain('Did not come for 2 confirmed rooms in the last 90 days.')
+  })
+
   it('never shows the requests of the property left a moment ago', async () => {
     board.data = { ...boardData({ waiting: [MOMENT] }), property: 'OTHER' }
     const wrapper = await mountOperational(BookingRequests)
@@ -315,17 +333,17 @@ describe('the signal and the count', () => {
 
   it('asks nothing and shows nothing at a property no caller can reach', async () => {
     pending.fetch.mockResolvedValue(pendingData(MOMENT))
-    stubProperty({ takes_booking_requests: 0 })
+    stubProperty({ shows_booking_requests: 0 })
     const { wrapper } = await shell()
     expect(pending.fetch).not.toHaveBeenCalled()
     expect(signal(wrapper).exists()).toBe(false)
 
-    stubProperty({ takes_booking_requests: 1 })
+    stubProperty({ shows_booking_requests: 1 })
     await flush(wrapper)
     expect(signal(wrapper).exists()).toBe(true)
 
     // and back to the hotel without such a line: the strip goes at once
-    stubProperty({ takes_booking_requests: 0 })
+    stubProperty({ shows_booking_requests: 0 })
     await flush(wrapper)
     expect(signal(wrapper).exists()).toBe(false)
   })
@@ -341,7 +359,7 @@ describe('the signal and the count', () => {
 
   it('asks again when the property changes', async () => {
     const { wrapper } = await shell()
-    property.state.properties.push({ name: 'OTHER', property_name: 'Other', takes_booking_requests: 1 })
+    property.state.properties.push({ name: 'OTHER', property_name: 'Other', shows_booking_requests: 1 })
     property.state.active = 'OTHER'
     await flush(wrapper)
 
@@ -363,9 +381,73 @@ describe('the signal and the count', () => {
     expect(entry()).toMatch(/^Requests\s*3$/)
 
     // a hotel without a caller has no such entry in its menu
-    stubProperty({ takes_booking_requests: 0 })
+    stubProperty({ shows_booking_requests: 0 })
     await flush(wrapper)
     expect(wrapper.find('a[href="/requests"]').exists()).toBe(false)
     expect(wrapper.find('a[href="/Reservations"]').exists()).toBe(true)
+  })
+})
+
+describe('the sound', () => {
+  /** A name of its own for each test: what was heard is remembered by the page. */
+  let count = 0
+  const fresh = () => ({ ...MOMENT, name: `HEARD-${(count += 1)}` })
+
+  async function arrives(row) {
+    pending.fetch.mockResolvedValue(pendingData(row))
+    await bookingRequests.refresh()
+  }
+
+  it('plays once when a request arrives, and again only for another', async () => {
+    const first = fresh()
+    await arrives(first)
+    await arrives(first)
+    expect(playChime).toHaveBeenCalledTimes(1)
+
+    await arrives(fresh())
+    expect(playChime).toHaveBeenCalledTimes(2)
+
+    // no request, no sound
+    await arrives(null)
+    expect(playChime).toHaveBeenCalledTimes(2)
+  })
+
+  it('stays silent for a request already seen, in this tab or in another', async () => {
+    const closed = fresh()
+    bookingRequests.markSeen(closed.name)
+    await arrives(closed)
+
+    const heardElsewhere = fresh()
+    window.localStorage.setItem('hpms:booking-requests-heard', JSON.stringify([heardElsewhere.name]))
+    await arrives(heardElsewhere)
+
+    expect(playChime).not.toHaveBeenCalled()
+  })
+
+  it('plays for one that arrives while its page is open', async () => {
+    const row = fresh()
+    board.fetch.mockImplementation(async () => {
+      board.data = boardData({ waiting: [row] })
+    })
+    await open({ waiting: [] })
+    await arrives(row)
+
+    expect(playChime).toHaveBeenCalledTimes(1)
+  })
+
+  it('is turned off beside the signal, and the browser remembers it', async () => {
+    pending.fetch.mockResolvedValue(pendingData(fresh()))
+    const wrapper = await mountOperational(BookingRequestSignal)
+    await flush(wrapper)
+    playChime.mockClear()
+
+    await wrapper.find('button[aria-label="Turn the sound off"]').trigger('click')
+    expect(window.localStorage.getItem('hpms:booking-requests-sound')).toBe('false')
+    await arrives(fresh())
+    expect(playChime).not.toHaveBeenCalled()
+
+    // back on, it is played once so that everybody knows it
+    await wrapper.find('button[aria-label="Turn the sound on"]').trigger('click')
+    expect(playChime).toHaveBeenCalledTimes(1)
   })
 })

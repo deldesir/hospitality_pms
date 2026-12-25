@@ -13,6 +13,7 @@
       :subtitle="property.active.value?.property_name || ''"
     >
       <template #actions>
+        <BookingRequestSound />
         <Button variant="subtle" :loading="board.loading" @click="reload">
           <template #prefix><FeatherIcon name="refresh-cw" class="size-4" /></template>
           {{ t('common.refresh') }}
@@ -114,6 +115,9 @@
         <h2 class="mb-2 text-base font-semibold text-ink-gray-9">{{ t('page.booking_requests.call_only_title') }}</h2>
         <ul :class="LIST">
           <BookingRequestRow v-for="row in lists.call_only" :key="row.name" :row="row">
+            <p v-if="row.unclaimed > 1" class="text-p-sm text-ink-gray-6">
+              {{ t('page.booking_requests.unclaimed', { count: row.unclaimed }) }}
+            </p>
             <template #actions>
               <Button variant="subtle" :disabled="Boolean(busy)" @click="act(row, 'setCallOnly', { call_only: 0 })">
                 {{ t('page.booking_requests.serve_again') }}
@@ -132,6 +136,7 @@ import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'v
 import { RouterLink, useRouter } from 'vue-router'
 
 import BookingRequestRow from '@/components/BookingRequestRow.vue'
+import BookingRequestSound from '@/components/BookingRequestSound.vue'
 import PageHeader from '@/components/PageHeader.vue'
 import ErrorState from '@/components/states/ErrorState.vue'
 import LoadingState from '@/components/states/LoadingState.vue'
@@ -182,7 +187,7 @@ async function reload() {
     // Shown from `board.error`: in place of the lists, or above them.
     return
   }
-  bookingRequests.markSeen(...(lists.value?.waiting || []).map((row) => row.name))
+  bookingRequests.listed((lists.value?.waiting || []).map((row) => row.name))
 }
 
 async function act(row, action, params = {}) {

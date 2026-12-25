@@ -47,10 +47,7 @@ def authenticate(credential: str | None, address: str | None = None):
 
 
 def properties_with_a_caller(names) -> set[str]:
-	"""Which of these properties a caller can reach: an active channel that takes requests and has its key.
-
-	The others are shown nothing about booking requests, on any screen.
-	"""
+	"""Which of these properties a caller can reach: an active channel that takes requests and has its key."""
 	return set(
 		frappe.get_all(
 			CHANNEL_DOCTYPE,

@@ -2943,6 +2943,11 @@ msgstr ""
 msgid "Cutoff Date"
 msgstr ""
 
+#. Label of the keep_days (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:403
+msgid "Days a Request Is Kept"
+msgstr ""
+
 #. Label of the days_ahead (Int) field in DocType 'Booking Channel'
 #: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:384
 msgid "Days Ahead"
@@ -7499,6 +7504,11 @@ msgstr ""
 msgid "Not Assignable"
 msgstr ""
 
+#. Label of the forgiven (Check) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:401
+msgid "Not Counted Against the Number"
+msgstr ""
+
 #. Option for the 'Registration Status' (Select) field in DocType 'Guest
 #. Registration'
 #: hospitality_pms/hospitality_integrations/doctype/guest_registration/guest_registration.json:112
@@ -11247,6 +11257,11 @@ msgstr ""
 msgid "Sent by the caller with each call. Left empty, a key is made on save and shown once. Clear it and save to replace it."
 msgstr ""
 
+#. Description of the 'Not Counted Against the Number' (Check) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:401
+msgid "Set when the reception serves a number again after rooms it did not claim."
+msgstr ""
+
 #. Label of the short_label (Data) field in DocType 'Channel Room Mapping'
 #: hospitality_pms/hospitality_integrations/doctype/channel_room_mapping/channel_room_mapping.json:87
 msgid "Short Name"
@@ -12581,6 +12596,11 @@ msgstr ""
 #. Description of the 'Provider' (Data) field in DocType 'Hardware Device'
 #: hospitality_pms/hospitality_integrations/doctype/hardware_device/hardware_device.json:103
 msgid "The vendor adapter for this device is resolved by this name at runtime; no vendor implementation is bundled here (HPMS-DEC-020)."
+msgstr ""
+
+#. Description of the 'Days a Request Is Kept' (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:403
+msgid "Then a request that came to nothing and a closed message are deleted, and a reservation's request loses its number."
 msgstr ""
 
 #: hospitality_pms/api/guests.py:440

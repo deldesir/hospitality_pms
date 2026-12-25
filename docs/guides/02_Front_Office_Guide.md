@@ -231,7 +231,8 @@ guarantee is something else, correct it in Desk.
 
 When the hotel takes requests from its website or a messaging line, a new one
 shows as a strip at the top of every page, with the room, the hours and the
-minutes left to answer. The menu shows how many wait. **Requests** lists them,
+minutes left to answer, and a short sound. The speaker beside it turns the sound
+off and on for this browser. The menu shows how many wait. **Requests** lists them,
 the one due soonest first. A hotel that takes no such requests sees none of this.
 
 - **Confirm** makes the reservation and holds the room, under the same check as
@@ -255,7 +256,9 @@ night audit, which stops on an arrival left open.
 
 **Accept only calls**, beside a request, a late guest or a message, refuses the
 next requests of that number, and asks the guest to telephone. The number then
-appears at the bottom of the page, where **Accept requests again** lifts it.
+appears at the bottom of the page, where **Accept requests again** lifts it. A
+number that did not come for two confirmed rooms in the last 90 days is put there
+by itself.
 
 ---
 

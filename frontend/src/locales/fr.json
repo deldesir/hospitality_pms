@@ -1354,5 +1354,9 @@
   "page.booking_requests.error.already_answered": "Cette demande a déjà reçu une réponse.",
   "page.booking_requests.error.closed": "L'hôtel ne vend plus ce séjour. Vérifiez les tarifs, ou refusez la demande.",
   "page.booking_requests.error.still_held": "La chambre est encore gardée pour ce client.",
-  "page.booking_requests.stale": "La liste n'est peut-être plus à jour. Vérifiez la connexion."
+  "page.booking_requests.stale": "La liste n'est peut-être plus à jour. Vérifiez la connexion.",
+  "common.open_menu": "Ouvrir le menu",
+  "page.booking_requests.sound_on": "Activer le son",
+  "page.booking_requests.sound_off": "Couper le son",
+  "page.booking_requests.unclaimed": "N'est pas venu pour {count} chambres confirmées ces 90 derniers jours."
 }

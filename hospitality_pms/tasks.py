@@ -44,6 +44,24 @@ def expire_booking_requests():
 	return _for_each_property("booking request expiry", expire_due)
 
 
+def forget_old_booking_requests():
+	"""Delete the booking requests that came to nothing, and the numbers no longer needed.
+
+	By channel and not by active property: what a hotel that has closed its line, or closed
+	altogether, knows of a guest is forgotten at the same age.
+	"""
+	from hospitality_pms.services.booking_requests import CHANNEL_DOCTYPE, forget_old
+
+	for channel in frappe.get_all(CHANNEL_DOCTYPE, pluck="name"):
+		try:
+			forget_old(channel)
+		except Exception:  # noqa: BLE001
+			frappe.log_error(
+				title="Hospitality PMS scheduled task failed: old booking requests",
+				message=f"Channel {channel}\n\n{frappe.get_traceback()}",
+			)
+
+
 def sync_channels():
 	"""Push availability to every active channel."""
 	from hospitality_pms.services.channel import sync_all

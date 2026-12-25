@@ -85,6 +85,8 @@ const props = defineProps({
   balance: { type: [Number, String], default: null },
   currency: { type: String, default: null },
   guestName: { type: String, default: '' },
+  /** The methods this site accepts, as the server sent them; the shipped list when it sent none. */
+  paymentMethods: { type: Array, default: null },
 })
 
 const emit = defineEmits(['update:modelValue', 'posted'])
@@ -130,10 +132,12 @@ function prefilledAmount() {
   return value > 0.005 ? String(value) : ''
 }
 
+const methods = computed(() => (props.paymentMethods?.length ? props.paymentMethods : PAYMENT_METHOD_OPTIONS))
+
 function blankForm() {
   return {
     payment_type: 'Payment',
-    payment_method: 'Cash',
+    payment_method: methods.value.includes('Cash') ? 'Cash' : methods.value[0],
     amount: prefilledAmount(),
     payer: 'Guest',
     reference: '',
@@ -142,9 +146,12 @@ function blankForm() {
 
 const form = reactive(blankForm())
 
-const paymentTypeOptions = PAYMENT_TYPE_OPTIONS.map((value) => ({ label: tv(value), value }))
-const paymentMethodOptions = PAYMENT_METHOD_OPTIONS.map((value) => ({ label: tv(value), value }))
-const payerOptions = PAYER_OPTIONS.map((value) => ({ label: tv(value), value }))
+// Computed, not built once: the dialog is mounted with its page, and the language
+// switcher changes the locale in place.
+const asOptions = (values) => values.map((value) => ({ label: tv(value), value }))
+const paymentTypeOptions = computed(() => asOptions(PAYMENT_TYPE_OPTIONS))
+const paymentMethodOptions = computed(() => asOptions(methods.value))
+const payerOptions = computed(() => asOptions(PAYER_OPTIONS))
 
 const canSubmit = computed(() => form.amount !== '' && form.amount !== null && Number(form.amount) > 0)
 

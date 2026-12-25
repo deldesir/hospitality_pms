@@ -1734,6 +1734,25 @@ def _assert_invoice_matches_folio(invoice, chargeable):
 # ---------------------------------------------------------------------------
 
 
+def _payment_key(payment_row: str) -> str:
+	return f"folio-payment:{payment_row}"
+
+
+def drop_payment_posting(payment_row: str, reason: str) -> None:
+	"""A payment was reversed before it reached ERPNext: a posting that failed is not retried.
+
+	Left waiting, it would be attempted until it is abandoned, and an unresolved posting
+	keeps the business date from closing. Should the reversal itself roll back, nothing is
+	lost: `_run_durable_posting` reopens a resolved posting whose document does not exist.
+	"""
+	key = _payment_key(payment_row)
+	cancel_external_posting(key, reason)
+
+	operation = durability.get_operation(key)
+	if operation and operation["queue_status"] != durability.RESOLVED:
+		durability.complete_operation(key, note=reason)
+
+
 def post_folio_payment(folio: str, payment_row: str, *, business_date=None) -> dict:
 	"""Raise the ERPNext Payment Entry for one folio payment line.
 
@@ -1750,7 +1769,13 @@ def post_folio_payment(folio: str, payment_row: str, *, business_date=None) -> d
 	if not row:
 		throw(_("Payment {0} does not belong to folio {1}.").format(payment_row, folio), exc=PostingError)
 
-	idempotency_key = f"folio-payment:{payment_row}"
+	if row.is_reversed:
+		throw(
+			_("Payment {0} was reversed, so it is not posted to ERPNext.").format(payment_row),
+			exc=PostingError,
+		)
+
+	idempotency_key = _payment_key(payment_row)
 
 	log, already_done = _claim(
 		doc.property,
@@ -2157,7 +2182,9 @@ def reconcile_folio(folio: str) -> dict:
 	currency_mismatch = [row["name"] for row in invoices if row["currency"] != doc.currency]
 
 	unposted_charges = [row.name for row in doc.charges if not row.is_posted_to_erp]
-	unposted_payments = [row.name for row in doc.payments if not row.is_posted_to_erp]
+	unposted_payments = [
+		row.name for row in doc.payments if not row.is_posted_to_erp and not row.is_reversed
+	]
 
 	# One query, partitioned in Python, rather than two: the `failed_postings` fetch
 	# was already being made, so widening its filter adds no round trip.

@@ -1042,6 +1042,8 @@ def get_departures_board(property_name: str, on_date=None) -> dict:
 		"property": property_name,
 		"business_date": str(business_date),
 		"currency": get_property(property_name).currency,
+		# For the payment dialog this board opens, so only with the folio's own figures.
+		**({"payment_methods": folio_service.payment_methods()} if may_read["folio"] else {}),
 		"rows": rows,
 		"summary": _departures_summary(rows),
 	}

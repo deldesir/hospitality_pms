@@ -192,6 +192,33 @@ class TestCloseGate(NightAuditTestCase):
 
 		self.assertEqual(self._field(audit, "audit_status"), audit_service.CLOSED)
 
+	def test_a_payment_reversed_after_reconciliation_is_counted_again(self):
+		"""11 000 was received when the audit counted; 10 000 of it was a typing mistake."""
+		folio = frappe.get_all("Stay", filters={"property": self.world.property}, pluck="folio", limit=1)[0]
+		payments = [
+			folio_service.post_payment(folio, amount, "Cash", idempotency_key=f"{self.world.tag}:typed:{amount}")
+			for amount in (1000, 10000)
+		]
+
+		audit = self._audit()
+		audit_service.review(audit)
+		audit_service.post_room_charges(audit)
+		audit_service.reconcile(audit)
+		self.assertMoney(self._field(audit, "payments_received"), 11000)
+
+		folio_service.reverse_payment(folio, payments[1]["row"], "Typed 10 000 instead of 1 000")
+
+		with self.assertRaises(NightAuditError) as caught:
+			audit_service.close(audit)
+
+		self.assertIn("reconcil", str(caught.exception).lower())
+
+		audit_service.reconcile(audit)
+		self.assertMoney(self._field(audit, "payments_received"), 1000)
+
+		audit_service.close(audit)
+		self.assertEqual(self._field(audit, "audit_status"), audit_service.CLOSED)
+
 	def test_close_refuses_unresolved_blocking_exception(self):
 		audit = self._audit()
 		audit_service.review(audit)

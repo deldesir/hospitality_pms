@@ -1282,7 +1282,8 @@ def _audit_date_fingerprint(property_name: str, business_date) -> dict:
 
 	A fingerprint rather than a flag on purpose: it catches a late charge
 	whatever path posted it, without every posting path having to remember to
-	invalidate an audit it may know nothing about.
+	invalidate an audit it may know nothing about. A reversed payment is left out,
+	so reversing one moves the fingerprint too.
 	"""
 	charges = frappe.db.sql(
 		"""
@@ -1301,6 +1302,7 @@ def _audit_date_fingerprint(property_name: str, business_date) -> dict:
 		from `tabFolio Payment` p
 		inner join `tabGuest Folio` f on f.name = p.parent
 		where f.property = %(property)s and p.business_date = %(date)s
+		  and ifnull(p.is_reversed, 0) = 0
 		""",
 		{"property": property_name, "date": getdate(business_date)},
 		as_dict=True,
@@ -1335,6 +1337,7 @@ def _refresh_figures(doc, business_date, *, room_revenue: float = 0.0):
 		from `tabFolio Payment` p
 		inner join `tabGuest Folio` f on f.name = p.parent
 		where f.property = %(property)s and p.business_date = %(date)s
+		  and ifnull(p.is_reversed, 0) = 0
 		""",
 		{"property": property_name, "date": business_date},
 	)[0][0]

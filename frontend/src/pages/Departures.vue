@@ -203,6 +203,7 @@
       :balance="paymentTarget?.balance ?? null"
       :currency="paymentTarget?.currency || null"
       :guest-name="paymentTarget?.guest_name || ''"
+      :payment-methods="board.data?.payment_methods"
       @posted="reload"
     />
   </div>

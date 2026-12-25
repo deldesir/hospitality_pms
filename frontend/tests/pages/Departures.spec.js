@@ -405,6 +405,14 @@ describe('Departures take payment', () => {
     expect(amount.value).toBe('')
   })
 
+  it('hands the dialog the payment methods the board carries', async () => {
+    board.data = { ...boardData([row({ balance: 420 })]), payment_methods: ['Cash', 'Mobile Money'] }
+
+    const wrapper = await mountOperational(Departures)
+
+    expect(wrapper.findComponent(PostPaymentDialog).props('paymentMethods')).toEqual(['Cash', 'Mobile Money'])
+  })
+
   it('reloads the board once a payment is posted', async () => {
     board.data = boardData([row({ balance: 420 })])
 

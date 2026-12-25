@@ -17,7 +17,9 @@
   offered (same rule as Reservation.vue). Reversing a charge is always a
   reversal, never an edit: the original stays on the ledger and a
   compensating line is posted next to it, and both are kept visually paired
-  below.
+  below. A reversed payment has no such line: it stays, struck through with its
+  reason, and the server no longer counts it. Which payments may be reversed is
+  the server's answer (`can_be_reversed`).
 -->
 <template>
   <div>
@@ -166,7 +168,7 @@
                       variant="ghost"
                       theme="red"
                       class="mt-1"
-                      @click="openReverse(group.original)"
+                      @click="openReverse('charge', group.original)"
                     >
                       {{ t('page.folio.reverse') }}
                     </Button>
@@ -209,24 +211,44 @@
             <div v-else class="divide-y divide-outline-gray-1">
               <div v-for="row in payments" :key="row.name" class="flex items-start justify-between gap-3 p-4">
                 <div>
-                  <p class="font-medium text-ink-gray-9">
+                  <p
+                    class="font-medium text-ink-gray-9"
+                    :class="{ 'line-through decoration-ink-gray-4': row.is_reversed }"
+                  >
                     {{ tv(row.payment_type) }} · {{ tv(row.payment_method) }}
                   </p>
                   <p class="mt-0.5 text-p-sm text-ink-gray-6">
                     {{ formatDate(row.payment_date) }} · {{ tv(row.payer) }}
                     <span v-if="row.reference"> · {{ row.reference }}</span>
                   </p>
+                  <template v-if="row.is_reversed">
+                    <Badge class="mt-1" theme="orange" variant="subtle" :label="t('page.folio.reversed')" />
+                    <p v-if="row.reversal_reason" class="mt-1 text-p-sm text-ink-gray-6">
+                      {{ row.reversal_reason }}
+                    </p>
+                  </template>
                 </div>
                 <div class="flex items-center gap-3">
-                  <p class="font-medium text-ink-green-3">
+                  <p
+                    class="font-medium"
+                    :class="row.is_reversed ? 'text-ink-gray-5 line-through' : 'text-ink-green-3'"
+                  >
                     {{ formatCurrency(row.amount, folio.currency) }}
                   </p>
+                  <Button
+                    v-if="row.can_be_reversed"
+                    variant="ghost"
+                    theme="red"
+                    @click="openReverse('payment', row)"
+                  >
+                    {{ t('page.folio.reverse') }}
+                  </Button>
                   <!-- Offered only where a gateway transaction backs the row.
                        Whether it may actually be refunded is the server's
                        answer: it re-checks the state and the ceiling under a
                        lock, and refuses in its own words. -->
                   <Button
-                    v-if="row.reference && row.amount > 0"
+                    v-if="row.reference && row.amount > 0 && !row.is_reversed"
                     variant="subtle"
                     :loading="busy === `refund:${row.name}`"
                     @click="openRefund(row)"
@@ -248,7 +270,12 @@
       @refunded="load"
     />
     <PostChargeDialog v-model="postChargeOpen" :folio="route.params.id" @posted="load" />
-    <PostPaymentDialog v-model="postPaymentOpen" :folio="route.params.id" @posted="load" />
+    <PostPaymentDialog
+      v-model="postPaymentOpen"
+      :folio="route.params.id"
+      :payment-methods="detail.data?.payment_methods"
+      @posted="load"
+    />
     <PostAdjustmentDialog v-model="postAdjustmentOpen" :folio="route.params.id" @posted="load" />
     <SplitFolioDialog
       v-model="splitOpen"
@@ -258,14 +285,13 @@
       @split="onSplit"
     />
 
-    <!-- Reversing a charge is destructive to the ledger's story, so it always asks why. -->
-    <Dialog v-model="reverseOpen" :options="{ title: t('page.folio.reverse_title') }">
+    <!-- Reversing a charge or a payment is destructive to the ledger's story, so it always asks why. -->
+    <Dialog v-model="reverseOpen" :options="{ title: reversal.title }">
       <template #body-content>
         <div class="space-y-3">
-          <p class="text-p-sm text-ink-gray-6">{{ t('page.folio.reverse_warning') }}</p>
+          <p class="text-p-sm text-ink-gray-6">{{ reversal.warning }}</p>
           <p v-if="reverseTarget" class="text-p-sm font-medium text-ink-gray-8">
-            {{ reverseTarget.description }} ·
-            {{ formatCurrency(reverseTarget.total_amount, folio?.currency) }}
+            {{ reversal.line }} · {{ formatCurrency(reversal.amount, folio?.currency) }}
           </p>
           <FormControl v-model="reverseReason" type="textarea" :label="t('page.folio.reason')" rows="3" />
           <ErrorMessage :message="actionError" />
@@ -278,7 +304,7 @@
               :disabled="!reverseReason.trim()"
               @click="doReverse"
             >
-              {{ t('page.folio.reverse_confirm') }}
+              {{ reversal.confirm }}
             </Button>
           </div>
         </div>
@@ -338,6 +364,7 @@ import {
   folioStatusTheme,
   folioTransitionResource,
   reverseChargeResource,
+  reversePaymentResource,
 } from '@/resources/folio'
 import { paymentTransactionResource } from '@/resources/payments'
 import { normaliseError } from '@/utils/errors'
@@ -355,6 +382,7 @@ const tabButtons = ref([])
 
 const detail = folioResource()
 const reverseCharge = reverseChargeResource()
+const reversePayment = reversePaymentResource()
 const transitionResource = folioTransitionResource()
 
 const busy = ref('')
@@ -370,6 +398,7 @@ const refundOpen = ref(false)
 const refundTarget = ref(null)
 
 const reverseOpen = ref(false)
+const reverseKind = ref('charge')
 const reverseTarget = ref(null)
 const reverseReason = ref('')
 
@@ -485,11 +514,34 @@ const contextTiles = computed(() => {
   ]
 })
 
+/** What the reversal dialog says about the line it was opened on. */
+const reversal = computed(() => {
+  const row = reverseTarget.value
 
-function openReverse(charge) {
+  if (reverseKind.value === 'payment') {
+    return {
+      title: t('page.folio.reverse_payment_title'),
+      warning: t('page.folio.reverse_payment_warning'),
+      confirm: t('page.folio.reverse_payment_confirm'),
+      line: row && `${tv(row.payment_type)} · ${tv(row.payment_method)}`,
+      amount: row?.amount,
+    }
+  }
+
+  return {
+    title: t('page.folio.reverse_title'),
+    warning: t('page.folio.reverse_warning'),
+    confirm: t('page.folio.reverse_confirm'),
+    line: row?.description,
+    amount: row?.total_amount,
+  }
+})
+
+function openReverse(kind, row) {
   actionError.value = ''
   reverseReason.value = ''
-  reverseTarget.value = charge
+  reverseKind.value = kind
+  reverseTarget.value = row
   reverseOpen.value = true
 }
 
@@ -498,11 +550,13 @@ async function doReverse() {
   actionError.value = ''
 
   try {
-    await reverseCharge.submit({
-      folio: route.params.id,
-      charge_row: reverseTarget.value.name,
-      reason: reverseReason.value.trim(),
-    })
+    const target = { folio: route.params.id, reason: reverseReason.value.trim() }
+
+    if (reverseKind.value === 'payment') {
+      await reversePayment.submit({ ...target, payment_row: reverseTarget.value.name })
+    } else {
+      await reverseCharge.submit({ ...target, charge_row: reverseTarget.value.name })
+    }
 
     await load()
     reverseOpen.value = false

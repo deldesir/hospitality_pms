@@ -4494,6 +4494,11 @@ msgstr "Le folio {0} est {1} et ne peut pas être fusionné."
 msgid "Folio {0} is {1} and cannot take new charges."
 msgstr "Le folio {0} est {1} et ne peut pas recevoir de nouveaux frais."
 
+#: hospitality_pms/services/folio.py:493
+#, python-brace-format
+msgid "Folio {0} is {1}. Put it back under review before reversing a payment."
+msgstr "Le folio {0} est {1}. Remettez-le en révision avant de contre-passer un paiement."
+
 #: hospitality_pms/services/pos_bridge.py:350
 #, python-brace-format
 msgid "Folio {0} is {1}: receipt {2} was counted when the guest settled and cannot be cancelled. Refund the guest instead."
@@ -8413,6 +8418,11 @@ msgstr "Le paiement {0} a déjà été comptabilisé dans ERPNext et ne peut pas
 #, python-brace-format
 msgid "Payment {0} has already been reversed."
 msgstr "Le paiement {0} a déjà été contre-passé."
+
+#: hospitality_pms/services/posting.py:1774
+#, python-brace-format
+msgid "Payment {0} was reversed, so it is not posted to ERPNext."
+msgstr "Le paiement {0} a été contre-passé, il n'est donc pas comptabilisé dans ERPNext."
 
 #. Label of the payments_section (Section Break) field in DocType 'Guest Folio'
 #. Label of the payments (Table) field in DocType 'Guest Folio'
@@ -12709,6 +12719,10 @@ msgstr "Ce client ne peut pas faire l'objet d'un check-in. Contactez un responsa
 msgid "This Number Must Call"
 msgstr "Ce numéro doit appeler"
 
+#: hospitality_pms/services/folio.py:472
+msgid "This line is money given back to the guest and cannot be reversed. Record a new payment instead."
+msgstr "Cette ligne est de l'argent rendu au client et ne peut pas être contre-passée. Enregistrez plutôt un nouveau paiement."
+
 #: hospitality_pms/services/finance_messages.py:60
 msgid "This operation was abandoned after repeated failures and needs manual review."
 msgstr "Cette opération a été abandonnée après des échecs répétés et nécessite une revue manuelle."
@@ -12716,6 +12730,14 @@ msgstr "Cette opération a été abandonnée après des échecs répétés et n�
 #: hospitality_pms/services/kitchen.py:220
 msgid "This order has no open folio to charge. The guest must be in house."
 msgstr "Cette commande n'a aucun folio ouvert à imputer. Le client doit être en séjour."
+
+#: hospitality_pms/services/folio.py:487
+msgid "This payment already has its own document in the accounts. That document has to be cancelled first, at the till if the payment was taken there."
+msgstr "Ce paiement a déjà son propre document en comptabilité. Il faut d'abord annuler ce document, à la caisse si le paiement y a été encaissé."
+
+#: hospitality_pms/services/folio.py:478
+msgid "This payment came through a payment provider. Refund it instead."
+msgstr "Ce paiement est passé par un prestataire de paiement. Remboursez-le plutôt."
 
 #: hospitality_pms/services/finance_messages.py:119
 msgid "This posting did not reach the accounting system and can be retried."

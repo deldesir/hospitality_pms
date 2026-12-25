@@ -219,6 +219,7 @@ import { listResource } from '@/resources'
 import { property } from '@/stores/property'
 import { normaliseError } from '@/utils/errors'
 import { formatCurrency, formatDate } from '@/utils/format'
+import { useGuestInAddress } from '@/utils/guestInAddress'
 import { defaultStayRange } from '@/utils/operationalDate'
 import { t, tv } from '@/utils/i18n'
 
@@ -402,6 +403,8 @@ function chooseGuest(guest) {
   guestOption.value = { label: guest.guest_name, value: guest.name }
   guestMode.value = 'existing'
 }
+
+useGuestInAddress(chooseGuest)
 
 /** Someone already on file, picked in the duplicates dialog: the booking goes on with them. */
 function useExisting(name) {

@@ -21,6 +21,7 @@ vi.mock('@/resources/availability', () => ({
 vi.mock('@/resources/guests', async (importOriginal) => ({
   ...(await importOriginal()),
   searchGuestsResource: () => res.guests,
+  getGuestResource: () => res.guest,
 }))
 vi.mock('@/resources/reservations', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -76,6 +77,7 @@ beforeEach(() => {
   res.assignable = resource([{ name: 'ROOM-101', room_number: '101', is_ready: true }])
   res.quote = resource({ lines: [], total_amount: 1000, average_nightly_rate: 1000, currency: 'HTG', departure_time: '17:05:00' })
   res.guests = resource([])
+  res.guest = resource({ name: 'G-2', guest_name: 'Rose Test', mobile_no: '+15550001111' })
   res.create = resource({ guest_name: 'Passing guest', room: '101', reservation: 'R', stay: 'S', folio: 'F', nights: 0 })
   res.plans = resource([])
   res.plans.data = [{ name: 'BLOCK', rate_plan_name: 'Two hours', stay_kind: 'Hourly', block_hours: 2 }]
@@ -167,5 +169,36 @@ describe('a stay sold by the block of hours', () => {
 
     // 21:40 UTC is 17:40 in Port-au-Prince; the first guest came at 15:05.
     expect(res.quote.fetch).toHaveBeenLastCalledWith(expect.objectContaining({ arrival_time: '17:40', blocks: 1 }))
+  })
+})
+
+describe('a walk-in opened from the page of a guest', () => {
+  const draft = () => JSON.parse(window.sessionStorage.getItem('hpms:walk-in-draft'))
+
+  it('starts with that guest and keeps the dates already typed', async () => {
+    const wrapper = await mountOperational(WalkIn, { at: '/walk-in?guest=G-2' })
+    await flush()
+
+    expect(res.guest.fetch).toHaveBeenCalledWith({ guest: 'G-2' })
+    expect(wrapper.text()).toContain('Rose Test')
+    expect(wrapper.text()).toContain('+15550001111')
+    expect(draft()).toMatchObject({ step: 0, draft: { guest: 'G-2', guest_name: 'Rose Test', departure_date: '2026-08-09' } })
+    await press(wrapper, 'Next')
+    expect(draft().step).toBe(1)
+  })
+
+  it('goes on where the desk was when the draft is for that guest already', async () => {
+    res.guest = resource({ name: 'G-1', guest_name: 'Passing guest' })
+    await mountOperational(WalkIn, { at: '/walk-in?guest=G-1' })
+    await flush()
+
+    expect(draft()).toMatchObject({ step: 2, draft: { guest: 'G-1' } })
+  })
+
+  it('asks for no guest without one in the address', async () => {
+    await mountOperational(WalkIn)
+    await flush()
+
+    expect(res.guest.fetch).not.toHaveBeenCalled()
   })
 })

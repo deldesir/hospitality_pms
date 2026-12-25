@@ -17,6 +17,7 @@ const h = vi.hoisted(() => {
     availability: resource({ room_types: { AC: { room_type_name: 'Air-conditioned', min_available: 3, bookable: true } } }),
     quote: resource({ lines: [], currency: 'QAR', total_amount: 40, average_nightly_rate: 40, total_per_room: 40 }),
     guests: resource([]),
+    guest: resource(),
     createGuest: resource(),
     createReservation: resource(),
     ratePlans: resource([]),
@@ -27,6 +28,7 @@ vi.mock('@/resources', async (importOriginal) => ({ ...(await importOriginal()),
 vi.mock('@/resources/availability', () => ({ availabilitySearchResource: () => h.availability }))
 vi.mock('@/resources/guests', () => ({
   createGuestResource: () => h.createGuest,
+  getGuestResource: () => h.guest,
   searchGuestsResource: () => h.guests,
 }))
 vi.mock('@/resources/reservations', () => ({
@@ -114,5 +116,34 @@ describe('a reservation for a new guest', () => {
 
     expect(h.createGuest.submit).toHaveBeenCalledTimes(1)
     expect(booked().map((row) => row.guest)).toEqual(['GUEST-9', 'GUEST-9'])
+  })
+})
+
+describe('a reservation opened from the page of a guest', () => {
+  const open = async () => {
+    const wrapper = await mountOperational(ReservationNew, { at: '/reservations/new?guest=GUEST-7' })
+    await flush(wrapper)
+    return wrapper
+  }
+
+  it('books for that guest without a search', async () => {
+    h.guest.fetch.mockImplementation(async () => (h.guest.data = { name: 'GUEST-7', guest_name: 'Rose Test' }))
+    const wrapper = await open()
+    await button(wrapper, 'Air-conditioned').trigger('click')
+    await flush(wrapper)
+    await press(wrapper, 'Save as tentative')
+
+    expect(h.guest.fetch).toHaveBeenCalledWith({ guest: 'GUEST-7' })
+    expect(booked()).toEqual([expect.objectContaining({ guest: 'GUEST-7' })])
+    expect(h.createGuest.submit).not.toHaveBeenCalled()
+  })
+
+  it('opens on its search when that guest cannot be read', async () => {
+    h.guest.data = null
+    h.guest.fetch.mockRejectedValue(new Error('Not permitted'))
+    const wrapper = await open()
+
+    expect(wrapper.vm.$.setupState.guestMode).toBe('existing')
+    expect(wrapper.vm.$.setupState.guestOption).toBeNull()
   })
 })

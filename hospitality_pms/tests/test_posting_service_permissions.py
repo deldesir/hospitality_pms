@@ -47,6 +47,8 @@ Two suites here, because they answer different questions:
   and green once the setup is corrected and the site normalised.
 """
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase
 
@@ -690,6 +692,32 @@ class TestPostingServiceIdentity(IntegrationTestCase):
 			int(frappe.db.get_value("Role", posting_service.POSTING_SERVICE_ROLE, "desk_access") or 0),
 			0,
 		)
+
+	def test_an_installation_can_create_the_user(self):
+		"""Frappe checks a new address outside tests only, so the check is switched on here."""
+		frappe.delete_doc(
+			"User", posting_service.POSTING_SERVICE_USER, force=True, ignore_permissions=True, ignore_missing=True
+		)
+
+		with patch("frappe.in_test", False):
+			self.assertEqual(posting_service._ensure_user(), "created")
+
+		self.assertEqual(frappe.db.get_value("User", posting_service.POSTING_SERVICE_USER, "enabled"), 1)
+
+	def test_the_former_identity_is_retired(self):
+		former = posting_service.FORMER_POSTING_SERVICE_USER
+
+		if not frappe.db.exists("User", former):
+			frappe.get_doc({
+				"doctype": "User", "email": former, "first_name": "Former", "enabled": 1, "send_welcome_email": 0,
+				"roles": [{"role": posting_service.POSTING_SERVICE_ROLE}],
+			}).insert(ignore_permissions=True)
+
+		posting_service._ensure_user()
+
+		self.assertEqual(frappe.db.get_value("User", former, "enabled"), 0)
+		self.assertFalse(frappe.db.exists("Has Role", {"parent": former, "parenttype": "User"}))
+		self.assertEqual(frappe.db.get_value("User", posting_service.POSTING_SERVICE_USER, "enabled"), 1)
 
 	def test_the_user_holds_that_role_and_nothing_else(self):
 		if not frappe.db.exists("User", posting_service.POSTING_SERVICE_USER):

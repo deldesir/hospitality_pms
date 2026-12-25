@@ -58,13 +58,13 @@
               @click="openDetail(ticket)"
             >
               <td class="p-2">
-                <Badge :theme="priorityTheme(ticket.priority)" variant="subtle" :label="ticket.priority" />
+                <Badge :theme="priorityTheme(ticket.priority)" variant="subtle" :label="tv(ticket.priority)" />
               </td>
               <td class="p-2">{{ ticket.category }}</td>
               <td class="p-2 font-medium text-ink-gray-9">{{ ticket.title }}</td>
               <td class="p-2">{{ ticket.room || ticket.area || '—' }}</td>
               <td class="p-2">
-                <Badge :theme="ticketStatusTheme(ticket.ticket_status)" variant="subtle" :label="ticket.ticket_status" />
+                <Badge :theme="ticketStatusTheme(ticket.ticket_status)" variant="subtle" :label="tv(ticket.ticket_status)" />
               </td>
               <td class="p-2">{{ ticket.assigned_to || t('page.maintenance.unassigned') }}</td>
               <td class="p-2">
@@ -115,7 +115,7 @@ import TakeOutOfServiceDialog from '@/components/TakeOutOfServiceDialog.vue'
 import VerifyMaintenanceDialog from '@/components/VerifyMaintenanceDialog.vue'
 import { maintenanceBoardResource, priorityRank, priorityTheme, ticketStatusTheme } from '@/resources/maintenance'
 import { property } from '@/stores/property'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const board = maintenanceBoardResource()
 

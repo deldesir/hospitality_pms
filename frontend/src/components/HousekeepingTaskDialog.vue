@@ -14,14 +14,14 @@
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">
               {{ t('page.housekeeping.task_type') }}
             </dt>
-            <dd class="mt-1 text-p-sm text-ink-gray-8">{{ current.task_type }}</dd>
+            <dd class="mt-1 text-p-sm text-ink-gray-8">{{ tv(current.task_type) }}</dd>
           </div>
           <div>
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">
               {{ t('page.housekeeping.priority') }}
             </dt>
             <dd class="mt-1">
-              <Badge :theme="priorityTheme(current.priority)" variant="subtle" :label="current.priority" />
+              <Badge :theme="priorityTheme(current.priority)" variant="subtle" :label="tv(current.priority)" />
             </dd>
           </div>
           <div>
@@ -29,7 +29,7 @@
               {{ t('page.housekeeping.status') }}
             </dt>
             <dd class="mt-1">
-              <Badge :theme="taskStatusTheme(current.task_status)" variant="subtle" :label="current.task_status" />
+              <Badge :theme="taskStatusTheme(current.task_status)" variant="subtle" :label="tv(current.task_status)" />
             </dd>
           </div>
           <div>
@@ -136,7 +136,7 @@ import {
 } from '@/resources/housekeeping'
 import { normaliseError } from '@/utils/errors'
 import { formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

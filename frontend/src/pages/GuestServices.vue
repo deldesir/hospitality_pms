@@ -63,10 +63,10 @@
               <td class="p-2">{{ row.room || '—' }}</td>
               <td class="p-2">{{ row.assigned_to || t('page.guest_services.unassigned') }}</td>
               <td class="p-2">
-                <Badge :theme="priorityTheme(row.priority)" variant="subtle" :label="row.priority" />
+                <Badge :theme="priorityTheme(row.priority)" variant="subtle" :label="tv(row.priority)" />
               </td>
               <td class="p-2">
-                <Badge :theme="requestStatusTheme(row.request_status)" variant="subtle" :label="row.request_status" />
+                <Badge :theme="requestStatusTheme(row.request_status)" variant="subtle" :label="tv(row.request_status)" />
               </td>
               <td class="p-2 whitespace-nowrap">
                 <span
@@ -110,7 +110,7 @@ import {
   slaStatus,
 } from '@/resources/guestServices'
 import { property } from '@/stores/property'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const board = guestServicesBoardResource()
 

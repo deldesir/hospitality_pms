@@ -81,7 +81,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { RECOVERY_TYPE_OPTIONS, serviceRecoveryResource } from '@/resources/guestServices'
 import { normaliseError } from '@/utils/errors'
 import { formatCurrency } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -108,7 +108,7 @@ const form = reactive({
   post_to_folio: true,
 })
 
-const recoveryTypeOptions = RECOVERY_TYPE_OPTIONS.map((value) => ({ label: value, value }))
+const recoveryTypeOptions = RECOVERY_TYPE_OPTIONS.map((value) => ({ label: tv(value), value }))
 
 const amountValue = computed(() => Number(form.amount) || 0)
 

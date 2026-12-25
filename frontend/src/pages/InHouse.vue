@@ -105,7 +105,7 @@
             class="ms-1"
             :theme="vipStatusTheme(row.vip_status)"
             variant="subtle"
-            :label="row.vip_status"
+            :label="tv(row.vip_status)"
           />
         </template>
 
@@ -133,7 +133,7 @@
           about whether the guest may leave.
         -->
         <template #cell:stay_status="{ row }">
-          <Badge :theme="stayStatusTheme(row.stay_status)" variant="subtle" :label="row.stay_status" />
+          <Badge :theme="stayStatusTheme(row.stay_status)" variant="subtle" :label="tv(row.stay_status)" />
           <template v-if="showsReadiness(row)">
             <Badge
               v-if="row.can_check_out"
@@ -271,7 +271,7 @@ import { STAY_OPERATION_ROLES, inHouseResource, stayStatusTheme } from '@/resour
 import { property } from '@/stores/property'
 import { session } from '@/stores/session'
 import { formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const router = useRouter()
 const board = inHouseResource()
@@ -393,7 +393,7 @@ const detailItems = computed(() => {
   if (!row) return []
 
   return [
-    { label: t('page.reservations.status'), value: row.stay_status },
+    { label: t('page.reservations.status'), value: tv(row.stay_status) },
     { label: t('page.in_house.stay'), value: row.name },
     { label: t('page.in_house.reservation'), value: row.reservation || '—' },
     { label: t('page.in_house.room_type'), value: row.room_type_name || row.room_type || '—' },

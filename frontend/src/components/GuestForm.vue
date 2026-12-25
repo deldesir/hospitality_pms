@@ -190,7 +190,7 @@ import { Button, FormControl } from 'frappe-ui'
 import { computed } from 'vue'
 
 import { listResource } from '@/resources'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   /** Reactive payload owned by the parent page; this component mutates it in place. */
@@ -236,17 +236,17 @@ const languageOptions = computed(() => linkOptions(languages, 'language_name'))
 // actually accepted.
 const guestTypeOptions = withBlank(
   ['Individual', 'Corporate Guest', 'Travel Agent Guest', 'Group Guest', 'Staff', 'Owner'].map((value) => ({
-    label: value,
+    label: tv(value),
     value,
   })),
 )
 
 const vipStatusOptions = withBlank(
-  ['VIP', 'VVIP', 'Loyalty Member', 'Repeat Guest'].map((value) => ({ label: value, value })),
+  ['VIP', 'VVIP', 'Loyalty Member', 'Repeat Guest'].map((value) => ({ label: tv(value), value })),
 )
 
 const idTypeOptions = ['Passport', 'National ID', 'Residence Permit', 'Driving Licence', 'Other'].map((value) => ({
-  label: value,
+  label: tv(value),
   value,
 }))
 
@@ -258,7 +258,7 @@ const preferenceCategoryOptions = [
   'Accessibility',
   'Communication',
   'Other',
-].map((value) => ({ label: value, value }))
+].map((value) => ({ label: tv(value), value }))
 
 function addIdentification() {
   props.form.identifications.push({

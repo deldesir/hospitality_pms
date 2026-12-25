@@ -22,7 +22,7 @@
             <span class="flex items-center gap-2 text-p-sm text-ink-gray-8">
               <input type="checkbox" :value="row.name" v-model="selected" class="rounded" />
               {{ row.description }}
-              <span class="text-ink-gray-5">· {{ row.charge_type }}</span>
+              <span class="text-ink-gray-5">· {{ tv(row.charge_type) }}</span>
             </span>
             <span class="text-p-sm font-medium text-ink-gray-9">
               {{ formatCurrency(row.total_amount, currency) }}
@@ -61,7 +61,7 @@ import { computed, ref, watch } from 'vue'
 import { PAYER_OPTIONS, splitFolioResource } from '@/resources/folio'
 import { normaliseError } from '@/utils/errors'
 import { formatCurrency } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -84,7 +84,7 @@ const errorMessage = ref('')
 const selected = ref([])
 const payer = ref('Company')
 
-const payerOptions = PAYER_OPTIONS.map((value) => ({ label: value, value }))
+const payerOptions = PAYER_OPTIONS.map((value) => ({ label: tv(value), value }))
 
 const eligibleCharges = computed(() => props.charges.filter((row) => !row.is_reversed && !row.reversal_of))
 

@@ -189,7 +189,7 @@
                 </span>
               </span>
 
-              <Badge variant="subtle" :theme="reservationStatusTheme(item.status)" :label="item.status" />
+              <Badge variant="subtle" :theme="reservationStatusTheme(item.status)" :label="tv(item.status)" />
             </button>
           </div>
         </section>
@@ -211,7 +211,7 @@ import { CALENDAR_BAR_THEME, calendarGridResource } from '@/resources/frontOffic
 import { reservationStatusTheme } from '@/resources/reservations'
 import { property } from '@/stores/property'
 import { formatDate, toServerDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const ROOMS_PER_PAGE = 25
 

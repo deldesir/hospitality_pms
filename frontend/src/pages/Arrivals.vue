@@ -95,7 +95,7 @@
             class="ms-1"
             :theme="vipStatusTheme(row.vip_status)"
             variant="subtle"
-            :label="row.vip_status"
+            :label="tv(row.vip_status)"
           />
         </template>
 
@@ -126,7 +126,7 @@
         </template>
 
         <template #cell:guarantee_type="{ row }">
-          <span v-if="row.guarantee_type && row.guarantee_type !== 'None'">{{ row.guarantee_type }}</span>
+          <span v-if="row.guarantee_type && row.guarantee_type !== 'None'">{{ tv(row.guarantee_type) }}</span>
           <span v-else class="text-ink-gray-5">—</span>
         </template>
 
@@ -281,7 +281,7 @@ import { NO_SHOW_ROLES, reservationStatusTheme } from '@/resources/reservations'
 import { property } from '@/stores/property'
 import { session } from '@/stores/session'
 import { formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const router = useRouter()
 const board = arrivalsBoardResource()
@@ -425,7 +425,7 @@ const detailItems = computed(() => {
   if (!row) return []
 
   return [
-    { label: t('page.reservations.status'), value: row.reservation_status },
+    { label: t('page.reservations.status'), value: tv(row.reservation_status) },
     {
       label: t('page.reservations.arrival'),
       value: [formatDate(row.arrival_date), shortTime(row.arrival_time)].filter(Boolean).join(' '),

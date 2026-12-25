@@ -72,7 +72,7 @@ import {
 } from '@/resources/housekeeping'
 import { property } from '@/stores/property'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -99,8 +99,8 @@ const open = computed({
   set: (value) => emit('update:modelValue', value),
 })
 
-const taskTypeOptions = computed(() => TASK_TYPES.map((value) => ({ label: value, value })))
-const priorityOptions = computed(() => TASK_PRIORITIES.map((value) => ({ label: value, value })))
+const taskTypeOptions = computed(() => TASK_TYPES.map((value) => ({ label: tv(value), value })))
+const priorityOptions = computed(() => TASK_PRIORITIES.map((value) => ({ label: tv(value), value })))
 
 const canSubmit = computed(() => Boolean(form.room.trim()))
 

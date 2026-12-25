@@ -52,7 +52,7 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { CHARGE_TYPE_OPTIONS, PAYER_OPTIONS, postChargeResource } from '@/resources/folio'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 import { useOperationKey } from '@/utils/operationKey'
 
 const props = defineProps({
@@ -83,8 +83,8 @@ function blankForm() {
 
 const form = reactive(blankForm())
 
-const chargeTypeOptions = CHARGE_TYPE_OPTIONS.map((value) => ({ label: value, value }))
-const payerOptions = PAYER_OPTIONS.map((value) => ({ label: value, value }))
+const chargeTypeOptions = CHARGE_TYPE_OPTIONS.map((value) => ({ label: tv(value), value }))
+const payerOptions = PAYER_OPTIONS.map((value) => ({ label: tv(value), value }))
 
 const canSubmit = computed(() => Boolean(form.description.trim()) && form.amount !== '' && form.amount !== null)
 

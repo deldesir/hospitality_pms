@@ -80,7 +80,7 @@ import {
 } from '@/resources/guestServices'
 import { property } from '@/stores/property'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -125,9 +125,9 @@ function blankForm() {
 
 const form = reactive(blankForm())
 
-const requestTypeOptions = REQUEST_TYPE_OPTIONS.map((value) => ({ label: value, value }))
-const priorityOptions = PRIORITY_OPTIONS.map((value) => ({ label: value, value }))
-const categoryOptions = CATEGORY_OPTIONS.map((value) => ({ label: value, value }))
+const requestTypeOptions = REQUEST_TYPE_OPTIONS.map((value) => ({ label: tv(value), value }))
+const priorityOptions = PRIORITY_OPTIONS.map((value) => ({ label: tv(value), value }))
+const categoryOptions = CATEGORY_OPTIONS.map((value) => ({ label: tv(value), value }))
 
 watch(
   () => props.modelValue,

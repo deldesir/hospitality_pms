@@ -6,13 +6,14 @@
   (Frontend Standards section 12).
 -->
 <template>
-  <Badge :theme="statusTheme(status)" variant="subtle" :label="status" />
+  <Badge :theme="statusTheme(status)" variant="subtle" :label="tv(status)" />
 </template>
 
 <script setup>
 import { Badge } from 'frappe-ui'
 
 import { statusTheme } from '@/resources/rooms'
+import { tv } from '@/utils/i18n'
 
 defineProps({
   status: { type: String, required: true },

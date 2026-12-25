@@ -56,7 +56,7 @@ import { computed, reactive, ref, watch } from 'vue'
 
 import { OUT_OF_SERVICE_STATUSES, takeOutOfServiceResource } from '@/resources/maintenance'
 import { normaliseError } from '@/utils/errors'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -76,7 +76,7 @@ const saving = ref(false)
 const errorMessage = ref('')
 const form = reactive({ status: OUT_OF_SERVICE_STATUSES[0], reason: '', until_date: '' })
 
-const statusOptions = OUT_OF_SERVICE_STATUSES.map((value) => ({ label: value, value }))
+const statusOptions = OUT_OF_SERVICE_STATUSES.map((value) => ({ label: tv(value), value }))
 
 watch(
   () => [props.modelValue, props.ticket?.name],

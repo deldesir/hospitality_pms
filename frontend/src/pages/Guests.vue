@@ -62,7 +62,7 @@
             >
               <td class="p-2 font-medium text-ink-gray-9">
                 {{ row.guest_name }}
-                <Badge v-if="row.vip_status" class="ms-1" :theme="vipStatusTheme(row.vip_status)" variant="subtle" :label="row.vip_status" />
+                <Badge v-if="row.vip_status" class="ms-1" :theme="vipStatusTheme(row.vip_status)" variant="subtle" :label="tv(row.vip_status)" />
               </td>
               <td class="p-2">{{ row.email_id || '—' }}</td>
               <td class="p-2">{{ row.mobile_no || '—' }}</td>
@@ -94,7 +94,7 @@ import EmptyState from '@/components/states/EmptyState.vue'
 import ErrorState from '@/components/states/ErrorState.vue'
 import LoadingState from '@/components/states/LoadingState.vue'
 import { searchGuestsResource, vipStatusTheme } from '@/resources/guests'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const router = useRouter()
 const search = searchGuestsResource()

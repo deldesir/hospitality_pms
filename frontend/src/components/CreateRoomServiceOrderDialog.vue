@@ -105,7 +105,7 @@ import { inHouseResource } from '@/resources/stays'
 import { property } from '@/stores/property'
 import { normaliseError } from '@/utils/errors'
 import { formatCurrency } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -131,7 +131,7 @@ const form = reactive({
   lines: [{ menu_item: '', quantity: 1, notes: '' }],
 })
 
-const typeOptions = ORDER_TYPES.map((value) => ({ label: value, value }))
+const typeOptions = ORDER_TYPES.map((value) => ({ label: tv(value), value }))
 
 // An order is charged to a folio, so only guests actually in house can have one.
 const stayOptions = computed(() =>

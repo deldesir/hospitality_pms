@@ -100,7 +100,7 @@
 
     <!-- The server's own reason, in the server's terms. Never re-derived here. -->
     <p v-if="nothingMayChange" class="text-p-sm text-ink-gray-6">
-      {{ t('page.reservation.not_editable_here', { status: editability.status }) }}
+      {{ t('page.reservation.not_editable_here', { status: tv(editability.status) }) }}
     </p>
 
     <ul class="space-y-3" role="list" :aria-label="t('page.reservation.rooms')">
@@ -544,7 +544,7 @@ import { stayStatusTheme } from '@/resources/stays'
 import { session } from '@/stores/session'
 import { normaliseError } from '@/utils/errors'
 import { formatDate, toServerDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   /** The reservation's own allow-listed fields, exactly as the server sent them. */

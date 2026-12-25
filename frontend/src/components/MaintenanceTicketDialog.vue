@@ -17,7 +17,7 @@
 
         <div v-if="current.takes_room_out_of_service" class="flex items-center gap-1.5 text-p-sm text-ink-red-4">
           <FeatherIcon name="slash" class="size-3.5" />
-          {{ t('page.maintenance.oos_marker') }}: {{ current.out_of_service_status }}
+          {{ t('page.maintenance.oos_marker') }}: {{ tv(current.out_of_service_status) }}
         </div>
 
         <dl class="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -28,13 +28,13 @@
           <div>
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">{{ t('page.maintenance.priority') }}</dt>
             <dd class="mt-1">
-              <Badge :theme="priorityTheme(current.priority)" variant="subtle" :label="current.priority" />
+              <Badge :theme="priorityTheme(current.priority)" variant="subtle" :label="tv(current.priority)" />
             </dd>
           </div>
           <div>
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">{{ t('page.maintenance.status') }}</dt>
             <dd class="mt-1">
-              <Badge :theme="ticketStatusTheme(current.ticket_status)" variant="subtle" :label="current.ticket_status" />
+              <Badge :theme="ticketStatusTheme(current.ticket_status)" variant="subtle" :label="tv(current.ticket_status)" />
             </dd>
           </div>
           <div v-if="current.room">
@@ -140,7 +140,7 @@ import {
 } from '@/resources/maintenance'
 import { normaliseError } from '@/utils/errors'
 import { formatDateTime } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

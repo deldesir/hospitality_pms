@@ -15,8 +15,8 @@
 
       <div v-else-if="order" class="space-y-4">
         <div class="flex flex-wrap items-center gap-2">
-          <Badge :theme="orderStatusTheme(order.order_status)" variant="subtle" :label="order.order_status" />
-          <Badge variant="subtle" theme="gray" :label="order.order_type" />
+          <Badge :theme="orderStatusTheme(order.order_status)" variant="subtle" :label="tv(order.order_status)" />
+          <Badge variant="subtle" theme="gray" :label="tv(order.order_type)" />
           <span class="text-p-sm text-ink-gray-6">
             {{ t('page.kitchen.room') }} {{ order.room }} · {{ formatDateTime(order.ordered_on) }}
           </span>
@@ -123,7 +123,7 @@ import {
 } from '@/resources/kitchen'
 import { normaliseError } from '@/utils/errors'
 import { formatCurrency, formatDateTime } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },

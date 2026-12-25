@@ -30,7 +30,7 @@
     <div v-else-if="folio">
       <PageHeader :title="folio.guest_name || folio.name" :subtitle="folio.name">
         <template #actions>
-          <Badge :theme="folioStatusTheme(folio.folio_status)" variant="subtle" :label="folio.folio_status" />
+          <Badge :theme="folioStatusTheme(folio.folio_status)" variant="subtle" :label="tv(folio.folio_status)" />
 
           <Button
             v-for="target in allowed"
@@ -39,7 +39,7 @@
             :loading="busy === `transition:${target}`"
             @click="openTransition(target)"
           >
-            {{ t('page.folio.transition_to', { status: target }) }}
+            {{ t('page.folio.transition_to', { status: tv(target) }) }}
           </Button>
 
           <Button variant="subtle" @click="postChargeOpen = true">
@@ -115,7 +115,7 @@
               <div>
                 <p class="font-medium text-ink-gray-9">{{ row.description }}</p>
                 <p class="mt-0.5 text-p-sm text-ink-gray-6">
-                  {{ row.charge_type }} · {{ formatDate(row.business_date) }}
+                  {{ tv(row.charge_type) }} · {{ formatDate(row.business_date) }}
                   <span v-if="row.sales_invoice"> · {{ row.sales_invoice }}</span>
                 </p>
               </div>
@@ -145,8 +145,8 @@
                       {{ group.original.description }}
                     </p>
                     <p class="mt-0.5 text-p-sm text-ink-gray-6">
-                      {{ formatDate(group.original.charge_date) }} · {{ group.original.charge_type }}
-                      · {{ group.original.payer }}
+                      {{ formatDate(group.original.charge_date) }} · {{ tv(group.original.charge_type) }}
+                      · {{ tv(group.original.payer) }}
                       <span v-if="group.original.quantity != 1"> · ×{{ group.original.quantity }}</span>
                     </p>
                     <Badge
@@ -210,10 +210,10 @@
               <div v-for="row in payments" :key="row.name" class="flex items-start justify-between gap-3 p-4">
                 <div>
                   <p class="font-medium text-ink-gray-9">
-                    {{ row.payment_type }} · {{ row.payment_method }}
+                    {{ tv(row.payment_type) }} · {{ tv(row.payment_method) }}
                   </p>
                   <p class="mt-0.5 text-p-sm text-ink-gray-6">
-                    {{ formatDate(row.payment_date) }} · {{ row.payer }}
+                    {{ formatDate(row.payment_date) }} · {{ tv(row.payer) }}
                     <span v-if="row.reference"> · {{ row.reference }}</span>
                   </p>
                 </div>
@@ -342,7 +342,7 @@ import {
 import { paymentTransactionResource } from '@/resources/payments'
 import { normaliseError } from '@/utils/errors'
 import { formatCurrency, formatDate } from '@/utils/format'
-import { isRTL, t } from '@/utils/i18n'
+import { isRTL, t, tv } from '@/utils/i18n'
 
 const route = useRoute()
 const router = useRouter()

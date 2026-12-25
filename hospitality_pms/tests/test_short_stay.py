@@ -549,6 +549,17 @@ class TestEachSideOfTheNightAudit(LateHours, IntegrationTestCase):
 		self.morning = getdate(add_days(self.evening, 1))
 		self.world.set_business_date(self.evening)
 
+	def tearDown(self):
+		# Whoever is still in a room leaves it, and the room is made up: a sale refuses a room
+		# that is occupied or dirty, whatever the date of the stay.
+		frappe.db.rollback()
+		in_house = {"property": self.world.property, "stay_status": ("in", ("In House", "Due Out"))}
+		for name in frappe.get_all("Stay", filters=in_house, pluck="name"):
+			self.check_out(frappe.get_doc("Stay", name))
+		for room in self.world.rooms:
+			room_service.set_status(room, room_service.HOUSEKEEPING, "Clean", reason="Cleaned")
+		frappe.db.commit()
+
 	def free(self, day, start, end):
 		"""Rooms of the type free between two hours of a day, in minutes."""
 		return short_stay.check_short_availability(self.world.property, self.world.room_type, day, start, end)["min_available"]

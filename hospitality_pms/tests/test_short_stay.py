@@ -7,7 +7,12 @@ them; hourly stays share one room when their hours do not overlap; the charge is
 check-in and never by the night audit; room assignment obeys the same hours; a walk-in can
 be a day use; a day use is settled at checkout like a night. The line carries its kind from
 its plan, a short plan never sells nights, and a short stay cannot be extended into a night. An hourly
-stay may end after midnight: it holds the room until then, and its charge stays on its arrival.
+stay may end after midnight: it holds the room until then, and is charged once.
+
+The hours of a stay are on the calendar and its money on the business date. The two part between
+midnight and the night audit, and again when the audit closes the day before midnight, so the
+last class sells a room on each side of it. Its clock is set by hand and its hours are worked
+out on paper.
 """
 
 from datetime import datetime
@@ -17,20 +22,25 @@ import frappe
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, flt, get_system_timezone, getdate
 
+from hospitality_pms.api import reservations as reservations_api
 from hospitality_pms.api import stays as stays_api
+from hospitality_pms.hospitality_night_audit.report.occupancy_and_revenue import occupancy_and_revenue
 from hospitality_pms.services import checkout as checkout_service
 from hospitality_pms.services import folio as folio_service
 from hospitality_pms.services import front_office as front_office_service
+from hospitality_pms.services import hardware as hardware_service
 from hospitality_pms.services import night_audit as night_audit_service
 from hospitality_pms.services import reservations as reservation_service
+from hospitality_pms.services import rooms as room_service
 from hospitality_pms.services import short_stay
 from hospitality_pms.services import stays as stay_service
 from hospitality_pms.services import walk_in as walk_in_service
-from hospitality_pms.services.availability import get_availability
+from hospitality_pms.services.availability import get_assignable_rooms, get_availability
 from hospitality_pms.services.exceptions import AvailabilityError, HospitalityPMSError, InvalidStateTransitionError
 from hospitality_pms.services.rates import get_rate_breakdown
 from hospitality_pms.tests.night_audit_world import NightAuditWorld
 from hospitality_pms.tests.posting_world import PostingWorld
+from hospitality_pms.tests.test_booking_requests import clock
 
 
 class TestShortStays(IntegrationTestCase):
@@ -369,19 +379,20 @@ class TestShortStays(IntegrationTestCase):
 
 	def test_a_walk_in_can_be_a_day_use(self):
 		guest = self.world.fixtures.guest("DayWalk")
-		result = walk_in_service.create_walk_in(
-			property_name=self.prop,
-			guest=guest,
-			departure_date=self.today,
-			room_type=self.pair,
-			room=self.pair_rooms[1],
-			rate_plan=self.day_pair,
-			arrival_time="10:00:00",
-			departure_time="16:00:00",
-		)
+		with clock(self.prop, self.today, "10:05"):
+			result = walk_in_service.create_walk_in(
+				property_name=self.prop,
+				guest=guest,
+				departure_date=self.today,
+				room_type=self.pair,
+				room=self.pair_rooms[1],
+				rate_plan=self.day_pair,
+				arrival_time="10:00:00",
+				departure_time="16:00:00",
+			)
 		frappe.db.commit()
 		stay = frappe.get_doc("Stay", result["stay"])
-		self.assertEqual(stay.stay_kind, "Day Use")
+		self.assertEqual((stay.stay_kind, getdate(stay.arrival_date)), ("Day Use", self.today))
 		self.assertEqual((str(stay.arrival_time)[:5], str(stay.departure_time)[:5]), ("10:00", "16:00"))
 		self.assertEqual(frappe.db.count("Folio Charge", {"parent": stay.folio, "charge_type": "Day Use"}), 1)
 
@@ -409,18 +420,41 @@ class LateHours:
 		frappe.db.commit()
 		super().tearDownClass()
 
-	def walk_in(self, room, arrival_time):
+	def at(self, day, hours):
+		return clock(self.world.property, day, hours)
+
+	def walk_in(self, room, arrival_time, **kwargs):
 		result = walk_in_service.create_walk_in(
-			property_name=self.world.property,
-			guest=self.world.fixtures.guest(f"Late{room[-3:]}"),
-			departure_date=self.world.business_date,
-			room_type=self.world.room_type,
-			room=room,
-			rate_plan=self.hourly,
-			arrival_time=arrival_time,
+			**{
+				"property_name": self.world.property,
+				"guest": self.world.fixtures.guest(f"Late{room[-3:]}"),
+				"departure_date": self.world.business_date,
+				"room_type": self.world.room_type,
+				"room": room,
+				"rate_plan": self.hourly,
+				"arrival_time": arrival_time,
+				**kwargs,
+			}
 		)
 		frappe.db.commit()
 		return frappe.get_doc("Stay", result["stay"])
+
+	def late_departures(self, audit):
+		return frappe.get_all(
+			"Night Audit Exception", filters={"parent": audit, "exception_type": "Unsettled Departure"}, pluck="reference_name"
+		)
+
+	def charges(self, stay):
+		rows = frappe.get_all("Folio Charge", filters={"parent": stay.folio}, fields=["charge_type", "amount", "business_date"])
+		return [(row.charge_type, flt(row.amount), getdate(row.business_date)) for row in rows]
+
+	def check_out(self, stay):
+		folio_service.post_payment(stay.folio, 40, "Cash", idempotency_key=f"test:pay:{stay.name}")
+		frappe.db.commit()
+		checkout_service.check_out(stay.name)
+		frappe.db.commit()
+		self.assertEqual(frappe.db.get_value("Stay", stay.name, "stay_status"), "Checked Out")
+		self.assertAlmostEqual(flt(frappe.db.get_value("Guest Folio", stay.folio, "balance")), 0.0)
 
 
 class TestAStayPastMidnightAndTheNightAudit(LateHours, IntegrationTestCase):
@@ -428,69 +462,280 @@ class TestAStayPastMidnightAndTheNightAudit(LateHours, IntegrationTestCase):
 
 	codes = ("LATE", "LT")
 
-	def late_departures(self, audit):
-		return frappe.get_all(
-			"Night Audit Exception", filters={"parent": audit, "exception_type": "Unsettled Departure"}, pluck="reference_name"
-		)
-
 	def test_the_day_closes_around_it(self):
 		sold_on = self.world.business_date
-		late = self.walk_in(self.world.rooms[0], "23:00:00")
-		forgotten = self.walk_in(self.world.rooms[1], "09:00:00")          # its hours ended at 11:00
+		after = add_days(sold_on, 1)
+		with self.at(sold_on, "09:00"):
+			forgotten = self.walk_in(self.world.rooms[1], "09:00:00")      # its hours end at 11:00
+		with self.at(sold_on, "23:00"):
+			late = self.walk_in(self.world.rooms[0], "23:00:00")
 		self.assertEqual((str(late.arrival_time)[:5], str(late.departure_time)[:4]), ("23:00", "1:00"))
 
-		first = night_audit_service.run_full_audit(self.world.property)["audit"]
+		with self.at(after, "00:30"):
+			first = night_audit_service.run_full_audit(self.world.property)["audit"]
 		self.assertEqual(self.late_departures(first), [forgotten.name])
 		self.charged_once(late, sold_on)
 
-		self.world.set_business_date(add_days(sold_on, 1))
+		self.world.set_business_date(after)
 		self.charged_once(late, sold_on)
-		self.assertNotIn(late.name, [s["name"] for s in stay_service.get_stays_for_room_charge(self.world.property, add_days(sold_on, 1))])
+		self.assertNotIn(late.name, [s["name"] for s in stay_service.get_stays_for_room_charge(self.world.property, after)])
 		second = night_audit_service.start(self.world.property)
-		night_audit_service.review(second)
+		with self.at(after, "01:30"):
+			night_audit_service.review(second)
 		self.assertIn(late.name, self.late_departures(second))             # by now it is late
 
-		folio_service.post_payment(late.folio, 40, "Cash", idempotency_key=f"test:pay:{late.name}")
-		frappe.db.commit()
-		checkout_service.check_out(late.name)
-		frappe.db.commit()
-		self.assertEqual(frappe.db.get_value("Stay", late.name, "stay_status"), "Checked Out")
-		self.assertAlmostEqual(flt(frappe.db.get_value("Guest Folio", late.folio, "balance")), 0.0)
+		self.check_out(late)
 		self.charged_once(late, sold_on)
 
 	def charged_once(self, stay, sold_on):
-		charges = frappe.get_all("Folio Charge", filters={"parent": stay.folio}, fields=["charge_type", "amount", "business_date", "description"])
-		self.assertIn("23:00 to 01:00", charges[0].description)
-		self.assertEqual([(c.charge_type, flt(c.amount), getdate(c.business_date)) for c in charges], [("Hourly", 40.0, sold_on)])
+		description = frappe.db.get_value("Folio Charge", {"parent": stay.folio}, "description")
+		self.assertIn("23:00 to 01:00", description)
+		self.assertEqual(self.charges(stay), [("Hourly", 40.0, sold_on)])
 
 
 class TestWhenTheHoursEnd(LateHours, IntegrationTestCase):
 	codes = ("ENDS", "EN")
 
-	def came(self, stay, local):
-		"""Set the check-in at this hour of the property's clock, stored as every timestamp is."""
-		zone = ZoneInfo(frappe.db.get_value("Property", self.world.property, "time_zone"))
-		stored = datetime.fromisoformat(local).replace(tzinfo=zone).astimezone(ZoneInfo(get_system_timezone()))
-		frappe.db.set_value("Stay", stay, "checked_in_on", stored.replace(tzinfo=None))
-		frappe.db.commit()
+	def ends(self, stay):
+		return stays_api.get_stay(stay.name)["stay"]["ends_at"]
 
 	def test_the_boards_say_when_the_hours_end(self):
 		"""The hour is the property's own, the next day when the hours pass midnight."""
 		sold_on = self.world.business_date
 		after = add_days(sold_on, 1)
-		late = self.walk_in(self.world.rooms[2], "23:00:00")
-		self.came(late.name, f"{sold_on} 23:04:00")
+		with self.at(sold_on, "23:04"):
+			late = self.walk_in(self.world.rooms[2], "23:00:00")
 		night = self.world.check_in_guest(3)
 
 		rows = {row["stay"]: row for row in front_office_service.get_in_house_board(self.world.property)["rows"]}
 		self.assertTrue(rows[late.name]["ends_at"].startswith(f"{after}T01:00:00"))
 		self.assertIsNotNone(datetime.fromisoformat(rows[late.name]["ends_at"]).utcoffset())
 		self.assertIsNone(rows[night["stay"]]["ends_at"])
-		self.assertEqual(stays_api.get_stay(late.name)["stay"]["ends_at"], rows[late.name]["ends_at"])
+		self.assertEqual(self.ends(late), rows[late.name]["ends_at"])
 		self.assertIsNone(stays_api.get_stay(night["stay"])["stay"]["ends_at"])
 
-		# Sold at 00:30 while the day before is still open: its date is that day, its end is not.
-		small_hours = self.walk_in(self.world.rooms[4], "00:30:00")
-		self.came(small_hours.name, f"{after} 00:31:00")
-		self.assertEqual(getdate(small_hours.arrival_date), sold_on)
-		self.assertTrue(stays_api.get_stay(small_hours.name)["stay"]["ends_at"].startswith(f"{after}T02:30:00"))
+	def test_a_stay_kept_with_the_business_date_still_ends_when_it_did(self):
+		"""Stays sold while the business date was their date are read through their check-in."""
+		sold_on = self.world.business_date
+		after = add_days(sold_on, 1)
+		with self.at(after, "00:31"):
+			behind = self.walk_in(self.world.rooms[4], "00:30:00")
+		frappe.db.set_value("Stay", behind.name, {"arrival_date": sold_on, "departure_date": sold_on})
+		self.assertTrue(self.ends(behind).startswith(f"{after}T02:30:00"))
+
+		with self.at(sold_on, "23:52"):
+			ahead = self.walk_in(self.world.rooms[1], "23:50:00")
+		frappe.db.set_value("Stay", ahead.name, {"arrival_date": after, "departure_date": after})
+		self.assertTrue(self.ends(ahead).startswith(f"{after}T01:50:00"))
+
+
+class TestEachSideOfTheNightAudit(LateHours, IntegrationTestCase):
+	"""Two hours at 40, sold when the calendar and the business date are not on the same day.
+
+	The hotel has five rooms, takes its night guests from 14:00 and sees them off at 12:00.
+	"""
+
+	codes = ("SIDE", "SD")
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.evening = cls.world.business_date
+
+	def setUp(self):
+		# An evening of its own for each test, further back each time, so no count below meets
+		# the stay of another test. Backwards, for the accounts to have a fiscal year open.
+		type(self).evening = getdate(add_days(self.evening, -3))
+		self.morning = getdate(add_days(self.evening, 1))
+		self.world.set_business_date(self.evening)
+
+	def free(self, day, start, end):
+		"""Rooms of the type free between two hours of a day, in minutes."""
+		return short_stay.check_short_availability(self.world.property, self.world.room_type, day, start, end)["min_available"]
+
+	def free_night(self, day):
+		figures = get_availability(self.world.property, day, add_days(day, 1), self.world.room_type)
+		return figures["room_types"][self.world.room_type]["by_night"][str(day)]["available"]
+
+	def close_the_day(self, day, hours):
+		with self.at(day, hours):
+			audit = night_audit_service.run_full_audit(self.world.property)["audit"]
+			night_audit_service.close(audit)
+		frappe.db.commit()
+		return audit
+
+	def listed(self, audit, day, hours):
+		with self.at(day, hours):
+			night_audit_service.review(audit)
+		return self.late_departures(audit)
+
+	def sold_at_half_past_midnight(self, room=0):
+		with self.at(self.morning, "00:30"):
+			return self.walk_in(self.world.rooms[room], "00:30:00")
+
+	# -- before the audit --------------------------------------------------------
+
+	def test_after_midnight_the_hours_count_on_the_new_day(self):
+		self.assertEqual(self.free(self.morning, 60, 180), 5)
+		stay = self.sold_at_half_past_midnight()
+
+		self.assertEqual((getdate(stay.arrival_date), getdate(stay.departure_date)), (self.morning, self.morning))
+		self.assertEqual((str(stay.arrival_time)[:4], str(stay.departure_time)[:4]), ("0:30", "2:30"))
+		line = frappe.db.get_value("Reservation Room", {"parent": stay.reservation}, ["arrival_date", "departure_date"])
+		self.assertEqual([getdate(day) for day in line], [self.morning, self.morning])
+
+		self.assertEqual(self.free(self.morning, 60, 180), 4)           # 01:00 to 03:00 meets 00:30 to 02:30
+		self.assertEqual(self.free(self.morning, 150, 270), 5)          # 02:30 to 04:30 does not
+		self.assertEqual(self.free(self.evening, 60, 180), 5)           # nor the small hours of the day before
+		self.assertEqual(self.free_night(self.morning), 5)              # and it is over long before 14:00
+		with self.assertRaises(AvailabilityError):
+			short_stay.check_short_availability(self.world.property, self.world.room_type, self.morning, 60, 180, 5)
+
+	def test_after_midnight_the_room_is_offered_from_the_end_of_the_hours(self):
+		stay = self.sold_at_half_past_midnight()
+
+		def offered(arrival_time, departure_time):
+			rooms = get_assignable_rooms(
+				self.world.property,
+				self.world.room_type,
+				self.morning,
+				self.morning,
+				allow_unready_housekeeping=True,
+				arrival_time=arrival_time,
+				departure_time=departure_time,
+			)
+			return {room["name"] for room in rooms}
+
+		self.assertNotIn(stay.room, offered("01:00:00", "03:00:00"))
+		self.assertIn(stay.room, offered("02:30:00", "04:30:00"))
+
+	def test_after_midnight_the_money_is_on_the_day_still_open(self):
+		stay = self.sold_at_half_past_midnight()
+		self.assertEqual(self.charges(stay), [("Hourly", 40.0, self.evening)])
+
+		_columns, rows = occupancy_and_revenue.execute(
+			{"property": self.world.property, "from_date": self.evening, "to_date": self.morning}
+		)
+		revenue = {row["business_date"]: row["total_revenue"] for row in rows}
+		self.assertEqual((revenue[str(self.evening)], revenue[str(self.morning)]), (40.0, 0.0))
+
+	def test_the_price_shown_is_the_new_days(self):
+		with self.at(self.morning, "00:30"):
+			quote = reservations_api.quote(
+				self.world.room_type,
+				str(self.evening),
+				str(self.evening),
+				property=self.world.property,
+				rate_plan=self.hourly,
+				arrival_time="00:30",
+				walk_in=1,
+			)
+		self.assertEqual([line["rate_date"] for line in quote["lines"]], [str(self.morning)])
+		self.assertEqual((flt(quote["total_amount"]), quote["departure_time"][:5]), (40.0, "02:30"))
+
+	def test_the_audit_calls_it_late_once_its_hours_have_ended(self):
+		stay = self.sold_at_half_past_midnight()
+		rows = {row["stay"]: row for row in front_office_service.get_in_house_board(self.world.property)["rows"]}
+		self.assertTrue(rows[stay.name]["ends_at"].startswith(f"{self.morning}T02:30:00"))
+
+		audit = night_audit_service.start(self.world.property)
+		self.assertNotIn(stay.name, self.listed(audit, self.morning, "01:00"))
+		self.assertNotIn(stay.name, self.listed(audit, self.morning, "02:29"))
+		self.assertIn(stay.name, self.listed(audit, self.morning, "02:31"))
+		description = frappe.db.get_value("Night Audit Exception", {"parent": audit, "reference_name": stay.name}, "description")
+		self.assertIn(f"{self.morning} 02:30", description)
+
+	def test_the_day_closes_while_the_guest_is_in_the_room(self):
+		stay = self.sold_at_half_past_midnight()
+		audit = self.close_the_day(self.morning, "01:00")
+		self.assertEqual(self.late_departures(audit), [])
+		self.assertEqual(self.world.business_date, self.morning)
+		self.assertEqual(frappe.db.get_value("Stay", stay.name, "stay_status"), "Due Out")
+		self.assertEqual(self.free(self.morning, 60, 180), 4)
+
+		with self.at(self.morning, "02:20"):
+			self.check_out(stay)
+		self.assertEqual(self.charges(stay), [("Hourly", 40.0, self.evening)])
+		self.assertEqual(self.free(self.morning, 60, 180), 5)
+
+		second = self.close_the_day(self.morning, "23:30")
+		self.assertEqual(self.late_departures(second), [])
+		self.assertEqual(self.charges(stay), [("Hourly", 40.0, self.evening)])
+
+	def test_a_guest_who_left_before_the_audit_leaves_nothing_to_it(self):
+		stay = self.sold_at_half_past_midnight()
+		with self.at(self.morning, "02:20"):
+			self.check_out(stay)
+		audit = self.close_the_day(self.morning, "03:00")
+		self.assertEqual(self.late_departures(audit), [])
+		self.assertEqual(self.world.business_date, self.morning)
+		self.assertEqual(self.charges(stay), [("Hourly", 40.0, self.evening)])
+
+	def test_the_same_room_is_sold_again_when_the_guest_has_left(self):
+		first = self.sold_at_half_past_midnight()
+		with self.at(self.morning, "02:40"):
+			with self.assertRaises(AvailabilityError):
+				self.walk_in(first.room, "02:40:00")                    # the guest is over the hour, and still in
+			frappe.db.rollback()
+			self.check_out(first)
+			room_service.set_status(first.room, room_service.HOUSEKEEPING, "Clean", reason="Cleaned")
+			second = self.walk_in(first.room, "02:40:00")
+		self.assertEqual((getdate(second.arrival_date), str(second.departure_time)[:4]), (self.morning, "4:40"))
+		self.assertEqual(self.charges(second), [("Hourly", 40.0, self.evening)])
+		self.assertEqual(self.free(self.morning, 180, 240), 4)          # 03:00 to 04:00
+
+	# -- after an audit done early -----------------------------------------------
+
+	def test_before_midnight_the_hours_count_on_the_evening_they_are_sold(self):
+		self.close_the_day(self.evening, "23:40")
+		self.assertEqual(self.world.business_date, self.morning)
+		with self.at(self.evening, "23:50"):
+			stay = self.walk_in(self.world.rooms[0], "23:50:00")
+
+		self.assertEqual((getdate(stay.arrival_date), getdate(stay.departure_date)), (self.evening, self.evening))
+		self.assertEqual((str(stay.arrival_time)[:5], str(stay.departure_time)[:4]), ("23:50", "1:50"))
+		self.assertEqual(self.charges(stay), [("Hourly", 40.0, self.morning)])
+		self.assertEqual((self.free_night(self.evening), self.free_night(self.morning)), (4, 5))
+		self.assertEqual(self.free(self.morning, 0, 60), 4)             # its last hours are the new day's
+		self.assertEqual(self.free(self.morning, 110, 230), 5)          # 01:50 to 03:50
+		self.assertEqual(self.free(self.morning, 1430, 1550), 5)        # 23:50 the next evening
+
+		audit = night_audit_service.start(self.world.property)
+		self.assertNotIn(stay.name, self.listed(audit, self.morning, "01:49"))
+		self.assertIn(stay.name, self.listed(audit, self.morning, "01:51"))
+
+	def test_the_card_opens_the_door_until_the_hours_end(self):
+		self.world.set_business_date(self.morning)
+		with self.at(self.evening, "23:50"):
+			stay = self.walk_in(self.world.rooms[0], "23:50:00")
+		zone = ZoneInfo(frappe.db.get_value("Property", self.world.property, "time_zone"))
+		ends = datetime.fromisoformat(f"{self.morning} 01:50").replace(tzinfo=zone)
+		self.assertEqual(
+			hardware_service._default_valid_until(stay),
+			ends.astimezone(ZoneInfo(get_system_timezone())).replace(tzinfo=None),
+		)
+
+	# -- around midnight, and what does not change -------------------------------
+
+	def test_a_form_filled_on_the_other_side_of_midnight(self):
+		with self.at(self.morning, "00:01"):
+			before = self.walk_in(self.world.rooms[0], "23:58:00")
+		self.assertEqual(getdate(before.arrival_date), self.evening)
+		with self.at(self.evening, "23:55"):
+			after = self.walk_in(self.world.rooms[1], "00:00:00")
+		self.assertEqual(getdate(after.arrival_date), self.morning)
+		for stay in (before, after):
+			self.assertEqual(self.charges(stay), [("Hourly", 40.0, self.evening)])
+
+	def test_the_hours_of_tomorrow_morning_are_a_booking(self):
+		with self.at(self.evening, "20:00"), self.assertRaises(InvalidStateTransitionError):
+			self.walk_in(self.world.rooms[0], "07:00:00")
+		frappe.db.rollback()
+
+	def test_a_night_sold_after_midnight_is_still_the_night_of_the_open_day(self):
+		with self.at(self.morning, "00:30"):
+			stay = self.walk_in(self.world.rooms[0], None, rate_plan=self.world.rate_plan, departure_date=self.morning)
+			self.assertEqual((getdate(stay.arrival_date), getdate(stay.departure_date), stay.nights), (self.evening, self.morning, 1))
+			with self.assertRaises(HospitalityPMSError):
+				self.walk_in(self.world.rooms[1], "00:30:00", departure_date=self.morning)      # hours do not sell nights
+		frappe.db.rollback()

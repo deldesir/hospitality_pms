@@ -21,10 +21,16 @@ The model here keeps the night engine untouched and adds a second currency of in
   An overnight guest arriving that day holds a room from the property's check-in time; one
   departing that day holds it until check-out time. Symmetrically, a short stay whose hours
   run past check-in time holds a room against overnight arrivals on its date.
-* An hourly stay may **end after midnight**. It keeps the arrival date on both ends, its charge
-  and its business date with it, and its departure time is then a clock time at or before the
-  arrival's; `span` is the one place that reads the pair as minutes, past 24:00 for the next
-  day. Its last hours hold the room on the next date too, so both dates are counted.
+* **Hours are placed on the calendar, money on the business date.** The date of a short line is
+  the day its first hour falls on, whether the night audit has reached that day or not, so the
+  counts above always read real hours. A booking says its date; a walk-in takes it from the
+  property's clock when it is sold (`day_of`). The charge goes to the business date open at
+  check-in, like any other. No field tells the two apart, since the folio line has the money's
+  date already.
+* An hourly stay may **end after midnight**. It keeps the arrival date on both ends, and its
+  departure time is then a clock time at or before the arrival's; `span` is the one place that
+  reads the pair as minutes, past 24:00 for the next day. Its last hours hold the room on the
+  next date too, so both dates are counted.
 * **Assignment** applies the same rules to specific rooms, so a desk is never offered a room
   the engine would refuse.
 
@@ -60,6 +66,9 @@ RATE_PLAN_DOCTYPE = "Rate Plan"
 DAY = 24 * 60
 DEFAULT_CHECK_IN = 14 * 60
 DEFAULT_CHECK_OUT = 12 * 60
+
+#: How long before midnight a room whose hours open the next day may already be taken.
+TAKEN_EARLY = dt.timedelta(hours=1)
 
 
 def minutes(value) -> int | None:
@@ -100,31 +109,57 @@ def span(arrival_time, departure_time) -> tuple[int, int]:
 	return start, end if end > start else end + DAY
 
 
-def ends_next_day(line) -> bool:
-	"""Whether a line's or stay's hours run past midnight."""
-	return line.get("stay_kind") == HOURLY and span(line.get("arrival_time"), line.get("departure_time"))[1] > DAY
+def day_of(start: int, moment: dt.datetime) -> dt.date:
+	"""The calendar date that puts `start`, in minutes of a day, nearest to `moment`.
+
+	For an hour that comes without its date. At 00:01 an arrival written as 23:58 is
+	yesterday's, and at 23:55 one written as 00:00 is tomorrow's.
+	"""
+	return (moment - dt.timedelta(minutes=start) + dt.timedelta(hours=12)).date()
 
 
-def ends_at(stay, time_zone: str | None) -> str | None:
-	"""The instant a day-use or hourly stay ends, on the property's clock; None for nights.
+def is_due(line, now: dt.datetime) -> bool:
+	"""Whether the room of a short line may be taken at `now`, on the property's clock.
 
-	ISO with its offset, so a screen shows its date and time as they are written and compares
-	it with the present without knowing the property's zone.
+	From the first minute of its date, whatever the business date: a room sold from 00:30 to
+	02:30 is taken at 00:30, and the audit may close the day before at three. Just before
+	midnight too, for the guest at the desk at 23:55 whose room is sold from 00:00.
+	"""
+	if line.get("stay_kind") not in SHORT_KINDS:
+		return False
+	day = getdate(line.get("arrival_date"))
+	start, _end = span(line.get("arrival_time"), line.get("departure_time"))
+	return day <= now.date() or _at(day, start) - now <= TAKEN_EARLY
 
-	The stay's date is the business date, which the calendar leaves behind between midnight and
-	the night audit: a guest who arrives at 00:30 then is on the day before. The real day is the
-	one that brings the arrival time nearest to the check-in.
+
+def hours_end(stay, time_zone: str | None) -> dt.datetime | None:
+	"""When the hours of a day-use or hourly stay are over, on the property's clock; None for nights.
+
+	The date of the stay is the calendar's. Stays sold before that was the rule have the
+	business date, a day away between midnight and the night audit. So when the check-in was
+	on another date than the stay's, the day is the one that puts the arrival nearest to it.
 	"""
 	if stay.get("stay_kind") not in SHORT_KINDS or minutes(stay.get("departure_time")) is None:
 		return None
-	zone = ZoneInfo(time_zone or get_system_timezone())
 	start, end = span(stay.get("arrival_time"), stay.get("departure_time"))
-	day = dt.datetime.combine(getdate(stay.get("arrival_date")), dt.time.min)
+	day = getdate(stay.get("arrival_date"))
 	if stay.get("checked_in_on"):
 		came = get_datetime(stay.get("checked_in_on")).replace(tzinfo=ZoneInfo(get_system_timezone()))
-		late_by = came.astimezone(zone).replace(tzinfo=None) - (day + dt.timedelta(minutes=start))
-		day += dt.timedelta(days=round(late_by / dt.timedelta(days=1)))
-	return (day + dt.timedelta(minutes=end)).replace(tzinfo=zone).isoformat()
+		came = came.astimezone(ZoneInfo(time_zone or get_system_timezone())).replace(tzinfo=None)
+		if came.date() != day:
+			day = day_of(start, came)
+	return _at(day, end)
+
+
+def ends_at(stay, time_zone: str | None) -> str | None:
+	"""`hours_end` as an instant: ISO with its offset, so a screen shows its date and time as
+	they are written and compares it with the present without knowing the property's zone."""
+	ends = hours_end(stay, time_zone)
+	return ends and ends.replace(tzinfo=ZoneInfo(time_zone or get_system_timezone())).isoformat()
+
+
+def _at(day: dt.date, total_minutes: int) -> dt.datetime:
+	return dt.datetime.combine(day, dt.time.min) + dt.timedelta(minutes=total_minutes)
 
 
 def plan_kind(rate_plan: str | None) -> str:

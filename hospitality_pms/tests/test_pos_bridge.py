@@ -76,7 +76,8 @@ class TestRoomCharge(IntegrationTestCase):
 				"write_off_cost_center": frappe.get_cached_value("Company", company, "cost_center"),
 				"write_off_limit": 1,
 				"payments": [{"mode_of_payment": "Cash", "default": 1}],
-				"applicable_for_users": [{"user": frappe.session.user, "default": 1}],
+				# ERPNext takes one default till per user and company: the bar.
+				"applicable_for_users": [{"user": frappe.session.user, "default": int(label == "Bar")}],
 				pos_bridge.TILL_FLAG: charge_to_room,
 			}
 		)

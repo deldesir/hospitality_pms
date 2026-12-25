@@ -17,7 +17,9 @@ The model here keeps the night engine untouched and adds a second currency of in
 * Its charge is posted to the folio **at check-in** (charge types *Day Use* and *Hourly*,
   mapped by the Posting Profile like any other), and it is settled at checkout like a night.
 * **Inventory** is the room type's sellable rooms on that date, less the rooms overnight
-  guests hold through the hours asked for, less other short stays overlapping those hours.
+  guests hold through the hours asked for, less the rooms the other short stays of those hours
+  need. Short stays follow one another in a room where their hours allow, so `rooms_for` counts
+  rooms, not stays, and keeps the property's cleaning time between two of them.
   An overnight guest arriving that day holds a room from the property's check-in time; one
   departing that day holds it until check-out time. Symmetrically, a short stay holds a
   room against the night of its date when its hours run past check-in time, and against the
@@ -259,8 +261,64 @@ def apply_window(line, rate_plan: str | None) -> None:
 	line.blocks = max(cint(line.get("blocks")), 1)
 
 
+def cleaning_minutes(property_name: str) -> int:
+	"""What the property keeps free between two short stays in one room."""
+	return max(cint(get_property(property_name).get("cleaning_minutes")), 0)
+
+
 def overlaps(a_start: int, a_end: int, b_start: int, b_end: int) -> bool:
 	return a_start < b_end and b_start < a_end
+
+
+def on_day(lines, day) -> list:
+	"""The day-use and hourly lines whose hours touch `day`.
+
+	Each comes with `start` and `end`, its hours in minutes of `day`. A stay that began the day
+	before and ends after midnight is there too, with a `start` below zero.
+	"""
+	day = getdate(day)
+	found = []
+	for line in lines:
+		arrival = getdate(line.get("arrival_date"))
+		if arrival != getdate(line.get("departure_date")):
+			continue                                              # a night
+		shift = (day - arrival).days * DAY
+		start, end = (edge - shift for edge in span(line.get("arrival_time"), line.get("departure_time")))
+		if end > 0 and start < DAY:
+			kept = {key: line.get(key) for key in ("name", "room_type", "rooms", "assigned_room")}
+			found.append(frappe._dict(kept, start=start, end=end))
+	return found
+
+
+def rooms_for(stays, cleaning: int = 0) -> int:
+	"""The rooms these short stays need when they follow one another where their hours allow.
+
+	A stay that has its room keeps it. The others are placed in the order they begin, each in
+	a room that is free for its hours with `cleaning` minutes on both sides, or in one more.
+	So the answer is a plan for these stays, never less than the rooms they need, and one more
+	at times when the stays already placed leave only awkward gaps. The stays outside the hours
+	asked for are not seen: a room given ahead may have to be changed for another before the
+	guest comes, as with nights that follow one another.
+	"""
+	placed: dict = {}
+	unplaced = []
+	for stay in stays:
+		hours, count = (stay.start, stay.end), max(cint(stay.rooms), 1)
+		taken = placed.setdefault(stay.assigned_room, []) if stay.assigned_room else None
+		if taken is not None and not any(overlaps(*hours, *other) for other in taken):
+			taken.append(hours)
+			count -= 1                                            # two at once in one room need another
+		unplaced += [hours] * count
+
+	rooms = list(placed.values())
+	for start, end in sorted(unplaced):
+		for taken in rooms:
+			if not any(overlaps(start - cleaning, end + cleaning, *other) for other in taken):
+				taken.append((start, end))
+				break
+		else:
+			rooms.append([(start, end)])
+	return len(rooms)
 
 
 def charge_type_for(kind: str) -> str:
@@ -278,10 +336,12 @@ def check_short_availability(
 	exclude_reservation: str | None = None,
 	exclude_line: str | None = None,
 	current: bool = False,
+	beside=(),
 ) -> dict:
 	"""Raise unless `rooms` of `room_type` are free on `date` between the two times.
 
-	`end` past 24:00 is on the next date, which is then counted as well.
+	`end` past 24:00 is on the next date, which is then counted as well. `beside` holds the
+	other lines of the booking being checked, which hold nothing yet and need their rooms too.
 
 	Same contract as `availability.check_availability`: a caller about to commit inventory
 	holds the room-type lock and passes `current=True`.
@@ -312,8 +372,10 @@ def check_short_availability(
 		for row in _overnight_lines_touching(property_name, next_date, room_type, exclude_reservation, exclude_line, current):
 			if getdate(row.arrival_date) == next_date:
 				taken += max(int(row.rooms or 1), 1)
-	for row in _short_rivals(property_name, date, start, end, room_type, exclude_reservation=exclude_reservation, exclude_line=exclude_line, current=current):
-		taken += max(int(row.rooms or 1), 1)
+	rivals = _short_rivals(
+		property_name, date, start, end, room_type, beside, exclude_reservation=exclude_reservation, exclude_line=exclude_line, current=current
+	)
+	taken += rooms_for(rivals, cleaning_minutes(property_name))
 	available = sellable - taken
 	if available < rooms:
 		throw(
@@ -325,16 +387,23 @@ def check_short_availability(
 	return {"room_type": room_type, "rooms": rooms, "min_available": available, "overbooking_limit": 0}
 
 
-def _short_rivals(property_name, date, start: int, end: int, room_type=None, **kwargs) -> list:
-	"""Holding short lines whose hours overlap these, on `date` and, past 24:00, on the next."""
-	rivals = {
-		row.name: row
-		for row in short_lines_on(property_name, date, room_type, **kwargs)
-		if overlaps(start, end, row.start, row.end)
-	}
-	if end > DAY:
-		for row in short_lines_on(property_name, getdate(date) + dt.timedelta(days=1), room_type, **kwargs):
-			if overlaps(start - DAY, end - DAY, row.start, row.end):
+def _short_rivals(property_name, date, start: int, end: int, room_type=None, beside=(), **kwargs) -> list:
+	"""Holding short lines that cannot share a room with these hours of `date`.
+
+	Their hours overlap, or leave less than the cleaning time between the two stays. The days
+	before and after are read when the hours, cleaning included, reach them. `start` and `end`
+	of each row are in minutes of `date`.
+	"""
+	cleaning = cleaning_minutes(property_name)
+	start, end = start - cleaning, end + cleaning
+	rivals = {}
+	for days in range(start // DAY, (end - 1) // DAY + 1):
+		day = getdate(date) + dt.timedelta(days=days)
+		rows = short_lines_on(property_name, day, room_type, **kwargs)
+		rows += [row for row in on_day(beside, day) if not room_type or row.room_type == room_type]
+		for row in rows:
+			row.start, row.end = row.start + days * DAY, row.end + days * DAY
+			if overlaps(start, end, row.start, row.end):
 				rivals.setdefault(row.name, row)
 	return list(rivals.values())
 

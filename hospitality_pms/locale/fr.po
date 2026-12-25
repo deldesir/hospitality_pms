@@ -2147,6 +2147,17 @@ msgstr "Heure de check-in"
 msgid "Check-Out Time"
 msgstr "Heure de check-out"
 
+#. Label of the cleaning_minutes (Int) field in DocType 'Property'
+#: hospitality_pms/hospitality_setup/doctype/property/property.json
+msgid "Cleaning Between Short Stays (Minutes)"
+msgstr "Ménage entre deux courts séjours (minutes)"
+
+#. Description of the 'Cleaning Between Short Stays (Minutes)' (Int) field in
+#. DocType 'Property'
+#: hospitality_pms/hospitality_setup/doctype/property/property.json
+msgid "Kept free between two day-use or hourly stays in the same room."
+msgstr "Temps gardé libre entre deux séjours à la journée ou à l'heure dans la même chambre."
+
 #. Option for the 'Reservation Status' (Select) field in DocType 'Reservation'
 #: hospitality_pms/hospitality_reservations/doctype/reservation/reservation.json:118
 msgid "Checked In"

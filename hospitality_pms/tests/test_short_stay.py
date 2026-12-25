@@ -7,7 +7,9 @@ them; hourly stays share one room when their hours do not overlap; the charge is
 check-in and never by the night audit; room assignment obeys the same hours; a walk-in can
 be a day use; a day use is settled at checkout like a night. The line carries its kind from
 its plan, a short plan never sells nights, and a short stay cannot be extended into a night. An hourly
-stay may end after midnight: it holds the room until then, and is charged once.
+stay may end after midnight: it holds the room until then, and is charged once. Short stays
+that can follow one another count as one room against the nights, with the property's cleaning
+time between them, and a booking of several rooms is refused when only some of them are free.
 
 The hours of a stay are on the calendar and its money on the business date. The two part between
 midnight and the night audit, and again when the audit closes the day before midnight, so the
@@ -364,6 +366,152 @@ class TestShortStays(IntegrationTestCase):
 		frappe.db.rollback()
 		morning = self.confirmed(self.single, self.hourly_single, arrival=add_days(day, 1), arrival_time="09:00:00")
 		reservation_service.assign_room(morning, self.line_of(morning)["name"], room)
+
+	# -- short stays that follow one another ---------------------------------------
+	# The type has two rooms, check-in is at 14:00 and check-out at 12:00.
+
+	def pair_for(self, day, start, end, room=None):
+		"""A confirmed stay between two hours in one of the two rooms, given its room or not."""
+		name = self.confirmed(self.pair, self.day_pair, arrival=day, arrival_time=f"{start}:00", departure_time=f"{end}:00")
+		if room is not None:
+			reservation_service.assign_room(name, self.line_of(name)["name"], self.pair_rooms[room], allow_unready=True)
+			frappe.db.commit()
+		return name
+
+	def cleaning(self, minutes):
+		"""The property's cleaning time, for the rest of this test."""
+		def write(value):
+			frappe.db.set_value("Property", self.prop, "cleaning_minutes", value)
+			frappe.clear_document_cache("Property", self.prop)
+			frappe.db.commit()
+
+		write(minutes)
+		self.addCleanup(write, 0)
+
+	def test_two_stays_of_an_evening_leave_a_room_for_the_night(self):
+		day = add_days(self.today, 150)
+		self.pair_for(day, "15:00", "17:00")
+		self.pair_for(day, "18:00", "20:00")
+		self.assertEqual(self.available_night(self.pair, day), 1)
+		self.confirmed(self.pair, self.night_pair, arrival=day, departure=add_days(day, 1))
+		self.assertEqual(self.available_night(self.pair, day), 0)
+		self.refused(self.pair, self.night_pair, arrival=day, departure=add_days(day, 1))
+		self.refused(self.pair, self.day_pair, arrival=day, arrival_time="16:00:00", departure_time="19:00:00")   # the guest of the night has the other room
+		self.pair_for(day, "20:00", "22:00")                                                     # a third one after the two
+
+	def test_an_evening_and_the_next_morning_share_a_room(self):
+		day = add_days(self.today, 152)
+		self.pair_for(day, "18:00", "20:00")
+		self.pair_for(add_days(day, 1), "08:00", "10:00")
+		self.assertEqual(self.available_night(self.pair, day), 1)
+		self.pair_for(day, "19:00", "21:00")                                                     # overlaps the first
+		self.assertEqual(self.available_night(self.pair, day), 0)
+
+	def test_stays_that_have_their_rooms_keep_them(self):
+		apart, together = add_days(self.today, 154), add_days(self.today, 156)
+		self.pair_for(apart, "15:00", "17:00", room=0)
+		self.pair_for(apart, "18:00", "20:00", room=1)
+		self.assertEqual(self.available_night(self.pair, apart), 0)
+		self.refused(self.pair, self.night_pair, arrival=apart, departure=add_days(apart, 1))
+		self.pair_for(together, "15:00", "17:00", room=1)
+		self.pair_for(together, "18:00", "20:00", room=1)
+		self.pair_for(together, "20:00", "22:00")
+		self.assertEqual(self.available_night(self.pair, together), 1)
+
+	def test_a_stay_across_two_others_needs_one_more_room(self):
+		day = add_days(self.today, 158)
+		self.pair_for(day, "15:00", "17:00")
+		self.pair_for(day, "18:00", "20:00")
+		self.pair_for(day, "16:30", "18:30")
+		self.refused(self.pair, self.day_pair, arrival=day, arrival_time="16:45:00", departure_time="17:30:00")
+		self.assertEqual(self.available_night(self.pair, day), 0)
+
+	def test_the_cleaning_time_is_kept_between_two_stays(self):
+		self.cleaning(30)
+		day = add_days(self.today, 160)
+		first = self.confirmed(self.single, self.day_single, arrival=day, arrival_time="15:00:00", departure_time="17:00:00")
+		reservation_service.assign_room(first, self.line_of(first)["name"], self.single_rooms[0])
+		frappe.db.commit()
+		for start, end in (("17:15:00", "19:00:00"), ("13:00:00", "14:45:00")):
+			self.refused(self.single, self.day_single, arrival=day, arrival_time=start, departure_time=end)
+			self.assertEqual(get_assignable_rooms(self.prop, self.single, day, day, arrival_time=start, departure_time=end), [])
+		self.confirmed(self.single, self.day_single, arrival=day, arrival_time="17:30:00", departure_time="19:00:00")
+		self.confirmed(self.single, self.day_single, arrival=day, arrival_time="13:00:00", departure_time="14:30:00")
+
+	def test_the_cleaning_time_counts_against_the_night_and_over_midnight(self):
+		self.cleaning(30)
+		day = add_days(self.today, 162)
+		self.pair_for(day, "15:00", "17:00")
+		self.pair_for(day, "17:15", "19:00")
+		self.assertEqual(self.available_night(self.pair, day), 0)
+		evening = add_days(self.today, 164)
+		self.confirmed(self.single, self.hourly_single, arrival=evening, arrival_time="20:45:00")          # done at 23:45
+		self.refused(self.single, self.hourly_single, arrival=add_days(evening, 1), arrival_time="00:10:00")
+		self.confirmed(self.single, self.hourly_single, arrival=add_days(evening, 1), arrival_time="00:15:00")
+
+	def test_the_cleaning_time_is_kept_where_two_nights_of_a_guest_meet(self):
+		self.cleaning(30)
+		day = add_days(self.today, 170)
+		self.pair_for(day, "12:00", "14:00")
+		self.pair_for(day, "14:15", "16:00")                                                     # too soon for the same room
+		self.refused(self.pair, self.night_pair, arrival=add_days(day, -1), departure=add_days(day, 1))
+		self.confirmed(self.pair, self.night_pair, arrival=add_days(day, -1), departure=day)
+		self.confirmed(self.pair, self.night_pair, arrival=day, departure=add_days(day, 1))
+
+	def test_every_room_of_a_booking_keeps_its_hours(self):
+		day = add_days(self.today, 172)
+		plan = self.world.fixtures.rate_plan(self.prop, self.pair, base_rate=25, code="HP", stay_kind="Hourly", block_hours=2)
+		name = self.confirmed(self.pair, plan, arrival=day, arrival_time="15:00:00", rooms=2)
+		lines = frappe.get_all("Reservation Room", filters={"parent": name}, fields=["rooms", "arrival_time", "departure_time", "stay_kind", "total_amount"])
+		self.assertEqual(
+			[(line.rooms, str(line.arrival_time), str(line.departure_time), line.stay_kind, line.total_amount) for line in lines],
+			[(1, "15:00:00", "17:00:00", "Hourly", 25.0)] * 2,
+		)
+		self.assertEqual(self.available_night(self.pair, day), 0)
+
+	def test_a_booking_of_two_rooms_needs_both(self):
+		day = add_days(self.today, 166)
+		self.pair_for(day, "15:00", "17:00")
+		self.refused(self.pair, self.day_pair, arrival=day, arrival_time="16:00:00", departure_time="18:00:00", rooms=2)
+		self.confirmed(self.pair, self.day_pair, arrival=day, arrival_time="17:00:00", departure_time="19:00:00", rooms=2)
+		self.assertEqual(self.available_night(self.pair, day), 0)
+
+	def test_a_night_and_an_afternoon_on_one_booking_need_two_rooms(self):
+		day = add_days(self.today, 168)
+		name = self.reserve(self.single, self.night_single, arrival=day, departure=add_days(day, 1))
+		doc = frappe.get_doc("Reservation", name)
+		doc.append(
+			"rooms",
+			{
+				"room_type": self.single, "rooms": 1, "adults": 1, "rate_plan": self.day_single,
+				"arrival_date": day, "departure_date": day, "arrival_time": "16:00:00", "departure_time": "18:00:00",
+			},
+		)
+		doc.save(ignore_permissions=True)
+		with self.assertRaises(AvailabilityError):
+			reservation_service.confirm(name)
+		frappe.db.rollback()
+
+	def test_the_rooms_that_stays_need(self):
+		"""Worked out on paper, hour by hour."""
+		def stay(start, end, room=None, rooms=1):
+			return frappe._dict(start=start * 60, end=end * 60, assigned_room=room, rooms=rooms)
+
+		for need, cleaning, stays in (
+			(0, 0, ()),
+			(1, 0, (stay(15, 17), stay(17, 19), stay(19, 21))),
+			(2, 15, (stay(15, 17), stay(17, 19), stay(19, 21))),              # the third follows the first
+			(2, 0, (stay(15, 18), stay(17, 20), stay(18, 21))),
+			(3, 0, (stay(15, 18), stay(16, 19), stay(17, 20))),
+			(2, 0, (stay(15, 17, "A"), stay(18, 20, "B"))),
+			(2, 0, (stay(15, 17, "A"), stay(18, 20, "B"), stay(17, 18), stay(20, 22))),
+			(3, 0, (stay(15, 17, "A"), stay(18, 20, "B"), stay(16, 19))),
+			(2, 0, (stay(20, 22, "A"), stay(18, 20), stay(19, 21))),          # the first in the room before it is taken
+			(3, 0, (stay(15, 17, rooms=2), stay(16, 18), stay(17, 19, rooms=2))),
+			(1, 0, (stay(-2, 1), stay(1, 3))),                               # one began the evening before
+			(3, 0, (stay(15, 17, "A"), stay(15, 17, "A"), stay(16, 18, "A"))),  # one room cannot hold them at once
+		):
+			self.assertEqual(short_stay.rooms_for(stays, cleaning), need, (cleaning, stays))
 
 	# -- the stay ----------------------------------------------------------------
 

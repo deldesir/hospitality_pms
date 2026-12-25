@@ -14,6 +14,12 @@
     <div v-else-if="stay">
       <PageHeader :title="t('page.stay.title')" :subtitle="stay.guest_name || stay.name">
         <template #actions>
+          <Badge
+            v-if="isTimeUp(stay, property.now.value)"
+            theme="red"
+            variant="subtle"
+            :label="t('page.in_house.time_up')"
+          />
           <Badge :theme="stayStatusTheme(stay.stay_status)" variant="subtle" :label="tv(stay.stay_status)" />
           <Button variant="subtle" :loading="detail.loading" @click="load">
             <template #prefix><FeatherIcon name="refresh-cw" class="size-4" /></template>
@@ -171,7 +177,7 @@ const fields = computed(() => {
     { key: 'room_type', label: t('page.stay.room_type'), value: s.room_type || '—' },
     { key: 'status', label: t('page.stay.status'), value: tv(s.stay_status) },
     { key: 'arrival', label: t('page.stay.arrival'), value: formatDate(s.arrival_date) },
-    { key: 'departure', label: t('page.stay.departure'), value: formatDate(s.departure_date) },
+    { key: 'departure', label: t('page.stay.departure'), value: departureText(s) },
     { key: 'nights', label: t('page.stay.nights'), value: s.nights },
     { key: 'pax', label: t('page.stay.pax'), value: `${s.adults}A ${s.children}C` },
     {

@@ -29,6 +29,7 @@ from hospitality_pms.services import housekeeping as housekeeping_service
 from hospitality_pms.services import maintenance as maintenance_service
 from hospitality_pms.services import reservations as reservation_service
 from hospitality_pms.services import rooms as room_service
+from hospitality_pms.services import short_stay
 from hospitality_pms.services import stays as stay_service
 from hospitality_pms.services.property import (
 	get_business_date,
@@ -1134,6 +1135,7 @@ def get_in_house_board(property_name: str) -> dict:
 	refused them would be worse than a board with no badge at all (SAD section 6).
 	"""
 	business_date = resolve_business_date(property_name)
+	time_zone = get_property(property_name).time_zone
 
 	stays = frappe.get_all(
 		stay_service.STAY_DOCTYPE,
@@ -1148,6 +1150,10 @@ def get_in_house_board(property_name: str) -> dict:
 			"reservation",
 			"arrival_date",
 			"departure_date",
+			"stay_kind",
+			"arrival_time",
+			"departure_time",
+			"checked_in_on",
 			"nights",
 			"adults",
 			"children",
@@ -1230,6 +1236,9 @@ def get_in_house_board(property_name: str) -> dict:
 				"housekeeping_status": room["housekeeping_status"] if room else None,
 				"arrival_date": str(stay["arrival_date"]),
 				"departure_date": str(stay["departure_date"]),
+				"stay_kind": stay["stay_kind"],
+				# When the hours of a short stay end; None for a stay by the night.
+				"ends_at": short_stay.ends_at(stay, time_zone),
 				"nights": stay["nights"],
 				"adults": stay["adults"],
 				"children": stay["children"],

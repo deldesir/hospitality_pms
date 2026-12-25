@@ -1,4 +1,5 @@
 import { apiResource } from '@/resources'
+import { formatDate } from '@/utils/format'
 
 /** The in-house board for a property. */
 export function inHouseResource() {
@@ -44,6 +45,23 @@ export const STAY_NOTE_TYPES = [
   'Complaint',
   'Alert',
 ]
+
+/**
+ * A stay's departure as the desk reads it: the date, and the hour a short stay ends.
+ *
+ * `ends_at` is written on the property's own clock, so its date and hour are shown
+ * as they stand and never converted to the browser's zone.
+ */
+export function departureText(stay) {
+  if (!stay?.ends_at) return formatDate(stay?.departure_date)
+
+  return `${formatDate(stay.ends_at.slice(0, 10))} ${stay.ends_at.slice(11, 16)}`
+}
+
+/** Whether a short stay still in house has reached its end. A stay by the night never has. */
+export function isTimeUp(stay, now) {
+  return Boolean(stay?.ends_at) && ['In House', 'Due Out'].includes(stay.stay_status) && Date.parse(stay.ends_at) <= now
+}
 
 /** Badge theme per stay status, so a stay reads the same on every screen. */
 export const STAY_STATUS_THEME = {

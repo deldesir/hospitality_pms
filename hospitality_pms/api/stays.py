@@ -3,9 +3,10 @@
 import frappe
 
 from hospitality_pms.services import front_office as front_office_service
+from hospitality_pms.services import short_stay
 from hospitality_pms.services import stays as service
 from hospitality_pms.services.base import authorise_document, require_permission
-from hospitality_pms.services.property import resolve_property
+from hospitality_pms.services.property import get_property, resolve_property
 
 STAY_DOCTYPE = "Stay"
 
@@ -52,6 +53,8 @@ def get_stay(stay: str) -> dict:
 			"room_type": doc.room_type,
 			"arrival_date": doc.arrival_date,
 			"departure_date": doc.departure_date,
+			"stay_kind": doc.stay_kind,
+			"ends_at": short_stay.ends_at(doc, get_property(doc.property).time_zone),
 			"nights": doc.nights,
 			"adults": doc.adults,
 			"children": doc.children,

@@ -10,12 +10,17 @@ its plan, a short plan never sells nights, and a short stay cannot be extended i
 stay may end after midnight: it holds the room until then, and its charge stays on its arrival.
 """
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, flt, getdate
+from frappe.utils import add_days, flt, get_system_timezone, getdate
 
+from hospitality_pms.api import stays as stays_api
 from hospitality_pms.services import checkout as checkout_service
 from hospitality_pms.services import folio as folio_service
+from hospitality_pms.services import front_office as front_office_service
 from hospitality_pms.services import night_audit as night_audit_service
 from hospitality_pms.services import reservations as reservation_service
 from hospitality_pms.services import short_stay
@@ -381,13 +386,15 @@ class TestShortStays(IntegrationTestCase):
 		self.assertEqual(frappe.db.count("Folio Charge", {"parent": stay.folio, "charge_type": "Day Use"}), 1)
 
 
-class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
-	"""One stay from 23:00 to 01:00, with the business date closed while the guest is in the room."""
+class LateHours:
+	"""A small hotel of its own that sells blocks of two hours."""
+
+	codes = ()
 
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		cls.world = NightAuditWorld("LATE", "LT")
+		cls.world = NightAuditWorld(*cls.codes, rooms=5)
 		cls.world.fixtures.rate_plan(cls.world.property, cls.world.room_type, base_rate=40, code="LH", stay_kind="Hourly", block_hours=2)
 		cls.hourly = frappe.get_all("Rate Plan", filters={"property": cls.world.property, "stay_kind": "Hourly"}, pluck="name")[0]
 		profile = frappe.get_doc("Posting Profile", cls.world.profile)
@@ -414,6 +421,12 @@ class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
 		)
 		frappe.db.commit()
 		return frappe.get_doc("Stay", result["stay"])
+
+
+class TestAStayPastMidnightAndTheNightAudit(LateHours, IntegrationTestCase):
+	"""One stay from 23:00 to 01:00, with the business date closed while the guest is in the room."""
+
+	codes = ("LATE", "LT")
 
 	def late_departures(self, audit):
 		return frappe.get_all(
@@ -449,3 +462,35 @@ class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
 		charges = frappe.get_all("Folio Charge", filters={"parent": stay.folio}, fields=["charge_type", "amount", "business_date", "description"])
 		self.assertIn("23:00 to 01:00", charges[0].description)
 		self.assertEqual([(c.charge_type, flt(c.amount), getdate(c.business_date)) for c in charges], [("Hourly", 40.0, sold_on)])
+
+
+class TestWhenTheHoursEnd(LateHours, IntegrationTestCase):
+	codes = ("ENDS", "EN")
+
+	def came(self, stay, local):
+		"""Set the check-in at this hour of the property's clock, stored as every timestamp is."""
+		zone = ZoneInfo(frappe.db.get_value("Property", self.world.property, "time_zone"))
+		stored = datetime.fromisoformat(local).replace(tzinfo=zone).astimezone(ZoneInfo(get_system_timezone()))
+		frappe.db.set_value("Stay", stay, "checked_in_on", stored.replace(tzinfo=None))
+		frappe.db.commit()
+
+	def test_the_boards_say_when_the_hours_end(self):
+		"""The hour is the property's own, the next day when the hours pass midnight."""
+		sold_on = self.world.business_date
+		after = add_days(sold_on, 1)
+		late = self.walk_in(self.world.rooms[2], "23:00:00")
+		self.came(late.name, f"{sold_on} 23:04:00")
+		night = self.world.check_in_guest(3)
+
+		rows = {row["stay"]: row for row in front_office_service.get_in_house_board(self.world.property)["rows"]}
+		self.assertTrue(rows[late.name]["ends_at"].startswith(f"{after}T01:00:00"))
+		self.assertIsNotNone(datetime.fromisoformat(rows[late.name]["ends_at"]).utcoffset())
+		self.assertIsNone(rows[night["stay"]]["ends_at"])
+		self.assertEqual(stays_api.get_stay(late.name)["stay"]["ends_at"], rows[late.name]["ends_at"])
+		self.assertIsNone(stays_api.get_stay(night["stay"])["stay"]["ends_at"])
+
+		# Sold at 00:30 while the day before is still open: its date is that day, its end is not.
+		small_hours = self.walk_in(self.world.rooms[4], "00:30:00")
+		self.came(small_hours.name, f"{after} 00:31:00")
+		self.assertEqual(getdate(small_hours.arrival_date), sold_on)
+		self.assertTrue(stays_api.get_stay(small_hours.name)["stay"]["ends_at"].startswith(f"{after}T02:30:00"))

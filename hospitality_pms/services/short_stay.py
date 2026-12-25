@@ -33,10 +33,11 @@ checkout, guest records, posting) is left to the services that own it.
 """
 
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt, getdate
+from frappe.utils import cint, flt, get_datetime, get_system_timezone, getdate
 
 from hospitality_pms.services.availability import (
 	HOLDING_RESERVATION_STATES,
@@ -102,6 +103,28 @@ def span(arrival_time, departure_time) -> tuple[int, int]:
 def ends_next_day(line) -> bool:
 	"""Whether a line's or stay's hours run past midnight."""
 	return line.get("stay_kind") == HOURLY and span(line.get("arrival_time"), line.get("departure_time"))[1] > DAY
+
+
+def ends_at(stay, time_zone: str | None) -> str | None:
+	"""The instant a day-use or hourly stay ends, on the property's clock; None for nights.
+
+	ISO with its offset, so a screen shows its date and time as they are written and compares
+	it with the present without knowing the property's zone.
+
+	The stay's date is the business date, which the calendar leaves behind between midnight and
+	the night audit: a guest who arrives at 00:30 then is on the day before. The real day is the
+	one that brings the arrival time nearest to the check-in.
+	"""
+	if stay.get("stay_kind") not in SHORT_KINDS or minutes(stay.get("departure_time")) is None:
+		return None
+	zone = ZoneInfo(time_zone or get_system_timezone())
+	start, end = span(stay.get("arrival_time"), stay.get("departure_time"))
+	day = dt.datetime.combine(getdate(stay.get("arrival_date")), dt.time.min)
+	if stay.get("checked_in_on"):
+		came = get_datetime(stay.get("checked_in_on")).replace(tzinfo=ZoneInfo(get_system_timezone()))
+		late_by = came.astimezone(zone).replace(tzinfo=None) - (day + dt.timedelta(minutes=start))
+		day += dt.timedelta(days=round(late_by / dt.timedelta(days=1)))
+	return (day + dt.timedelta(minutes=end)).replace(tzinfo=zone).isoformat()
 
 
 def plan_kind(rate_plan: str | None) -> str:

@@ -35,6 +35,7 @@ class Property(CodeNamedDocument, Document):
 		self.validate_languages()
 		self.validate_warehouses()
 		self.validate_fees()
+		self.validate_phone()
 
 	def apply_company_defaults(self):
 		"""Fill blanks from the company rather than making the user repeat them."""
@@ -177,6 +178,19 @@ class Property(CodeNamedDocument, Document):
 					),
 					exc=ConfigurationError,
 				)
+
+	def validate_phone(self):
+		"""A line that takes booking requests sends its guests to this number."""
+		if self.phone or not self.has_value_changed("phone"):
+			return
+		channel = frappe.db.get_value("Booking Channel", {"property": self.name, "is_active": 1, "takes_requests": 1})
+		if channel:
+			frappe.throw(
+				_("Channel {0} takes booking requests and asks guests to call this property. Keep a telephone number, or close the channel first.").format(
+					channel
+				),
+				exc=ConfigurationError,
+			)
 
 	def on_update(self):
 		# Property configuration is read through frappe.get_cached_doc on every

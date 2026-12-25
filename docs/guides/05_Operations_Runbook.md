@@ -355,9 +355,9 @@ Watch these. Each has a cheap signal and an expensive consequence.
 - Provider credentials — payment, channel, hardware, regulatory — are stored in
   Frappe `Password` fields, which are encrypted at rest. Never move one to a
   plain Data field to make debugging easier.
-- Seven endpoints are reachable without a session. The payment webhook verifies
+- Eight endpoints are reachable without a session. The payment webhook verifies
   the provider's signature against the raw request body before reading any field.
-  The six calls of `api/outside_bookings.py` check the key of a Booking Channel
+  The seven calls of `api/outside_bookings.py` check the key of a Booking Channel
   first, compared in constant time and limited in rate, and act on that channel's
   property only. Do not add another guest endpoint without a comparable check.
 - A booking key that may have leaked is replaced by clearing the field on the

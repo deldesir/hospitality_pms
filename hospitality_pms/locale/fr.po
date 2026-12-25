@@ -56,7 +56,7 @@ msgstr "<span class=\"h4\"><b>Modules</b></span>"
 msgid "<span class=\"h4\"><b>Your Shortcuts</b></span>"
 msgstr "<span class=\"h4\"><b>Vos raccourcis</b></span>"
 
-#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:47
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:58
 #, python-brace-format
 msgid "A caller's key has at least {0} characters and no colon. Leave it empty to have one made."
 msgstr "Une clé d'appel a au moins {0} caractères, sans deux-points. Laissez le champ vide pour qu'une clé soit créée."
@@ -1729,7 +1729,7 @@ msgstr "Appel"
 
 #. Label of the request_key (Password) field in DocType 'Booking Channel'
 #: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:288
-#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:58
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:69
 msgid "Caller's Key"
 msgstr "Clé d'appel"
 
@@ -7652,7 +7652,7 @@ msgstr "Le jour de l'arrivée."
 msgid "On the next day when it is not after the arrival time."
 msgstr "Le lendemain si elle n'est pas après l'heure d'arrivée."
 
-#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:25
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:29
 #, python-brace-format
 msgid "Only a channel of type Website takes booking requests; {0} is of type {1}."
 msgstr "Seul un canal de type Site web reçoit des demandes de réservation ; {0} est de type {1}."
@@ -9030,6 +9030,11 @@ msgstr "L'établissement {0} n'a pas de date d'exploitation. Terminez le paramé
 #, python-brace-format
 msgid "Property {0} has no company, so {1} cannot be posted."
 msgstr "L'établissement {0} n'a pas de société, {1} ne peut donc pas être comptabilisé."
+
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:36
+#, python-brace-format
+msgid "Property {0} has no telephone. Add its number first: the messages to guests ask them to call it."
+msgstr "L'établissement {0} n'a pas de téléphone. Ajoutez d'abord son numéro : les messages aux clients demandent de l'appeler."
 
 #: hospitality_pms/services/property.py:242
 #, python-brace-format
@@ -12295,7 +12300,7 @@ msgstr "La ligne de paiement de folio créée par cette transaction."
 msgid "The guest had not come by the hour the room was held until."
 msgstr "Le client n'est pas arrivé avant l'heure jusqu'à laquelle la chambre était gardée."
 
-#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:55
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:66
 #, python-brace-format
 msgid "The key of this channel is shown once. Copy it into the caller now: {0}"
 msgstr "La clé de ce canal n'est affichée qu'une fois. Copiez-la maintenant dans le service qui appelle : {0}"

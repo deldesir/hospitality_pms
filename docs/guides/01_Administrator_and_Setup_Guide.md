@@ -671,15 +671,19 @@ they are still confirmed on arrival.
 
 To open a channel for requests:
 
-1. Create a Channel with **Channel Type** Website and tick **Takes Booking
+1. Fill in **Phone** on the Property, and its address. The messages to guests ask
+   them to call that number, so a channel for requests is not saved without it.
+2. Create a Channel with **Channel Type** Website and tick **Takes Booking
    Requests**. The three sync boxes are cleared, because nothing is pushed to a
    caller.
-2. Save. The **Caller's Key** is made and shown once, as `<channel code>:<key>`.
+3. Save. The **Caller's Key** is made and shown once, as `<channel code>:<key>`.
    Copy it into the calling service. To replace a key, clear the field and save.
-3. Have at least one rate plan of kind Night, and one of kind Hourly for stays
+4. Have at least one rate plan of kind Night, and one of kind Hourly for stays
    by the hour. A kind of stay without a plan is answered `closed`.
-4. Optional: add room mappings. Only the mapped room types are then offered,
-   under the guest names written there in Creole and French.
+5. Optional: add room mappings. Only the mapped room types are then offered,
+   under the guest names written there in Creole and French. Left empty, **Short
+   Name** is made from the name in each language without its first word "Chanm" or
+   "Chambre", cut at ten characters; one that is written serves both languages.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -722,15 +726,15 @@ Each is a `POST` of JSON to
 `/api/method/hospitality_pms.api.outside_bookings.<call>` with the header
 `X-Booking-Key: <channel code>:<key>`. The answer is in `message`. It carries
 codes and values and never a sentence for the guest: the caller writes those, in
-the guest's language. The key opens these six calls on the channel's property and
-nothing else.
+the guest's language. The key opens these six calls and `talk`, below, on the
+channel's property and nothing else.
 
 | Call | Sends | Answers |
 |---|---|---|
 | `hello` | `number`, and optionally `language`, `sent_at` | The hotel, its desk hours, its prices, and what the number has open |
 | `quote` | `kind` (`night` or `moment`), `day`, `hour`, `nights`, `language` | The hours understood, and each kind of room with its total and `free` 1 or 0 |
 | `request` | `key`, `number`, `kind`, `day`, `start` or `nights`, `room`, `name`, `language`, `total` | The request, with its `code` and `answer_due_by` |
-| `status` | `code`, `number`, `shown` | The request as it stands now |
+| `status` | `code`, `number`, `shown`, and optionally `language` | The request as it stands now |
 | `cancel` | `code`, `number` | `{"state": "cancelled", "code": "K7M4X"}` |
 | `message` | `number`, `text`, `language`, `code` | `{"received": 1}` |
 
@@ -771,7 +775,7 @@ of its own. The same `key` sent twice, after a lost answer, is one request:
   "kind": "moment", "day": "2026-08-08", "start": "18:00", "end": "20:00",
   "ends_next_day": 0, "nights": 0, "departure_day": "2026-08-08", "departure_hour": "20:00",
   "room": "STD", "room_label": "Chambre standard", "name": null,
-  "total": 40.0, "currency": "USD", "price_changed": 0,
+  "total": 40.0, "shown_total": 40.0, "currency": "USD", "price_changed": 0, "told": 0,
   "answer_due_by": "2026-08-08T17:10:00-04:00", "held_until": null
 }}
 ```
@@ -779,7 +783,9 @@ of its own. The same `key` sent twice, after a lost answer, is one request:
 The caller then asks `status` until `state` is no longer `waiting`. The states
 are `waiting`, `confirmed` (with `held_until`), `declined`, `expired`,
 `cancelled`, `released`, `arrived` and `no_show`. When the guest has read one, it
-is sent back as `shown`, so that `hello` does not repeat it.
+is sent back as `shown`, so that `hello` does not repeat it; `told` is then 1. When
+the hotel has confirmed at another price, `price_changed` is 1, `total` is the new
+one and `shown_total` the one the guest had seen.
 
 An expected refusal is a normal answer with an `error`:
 
@@ -799,6 +805,64 @@ An expected refusal is a normal answer with an `error`:
 
 A wrong key answers 401, too many calls 429, and a fault of the app 500 with
 `{"error": "fault"}`.
+
+#### The whole conversation in one call: `talk`
+
+A messaging tool that only carries messages needs no words and no logic of its
+own. It passes on what the guest writes, and `talk` answers with what to say, in
+Creole or in French, using the six calls above. Before opening it, give the room
+mappings their guest names: the buttons carry the short name of each room and its
+price. The line greets with "Bonjou" or "Bonjour" from 05:00 to noon on the
+property's clock, and with "Bonswa" or "Bonsoir" the rest of the time.
+
+The tool sends, with the same header:
+
+| Value | Meaning |
+|---|---|
+| `call` | A text of its own for this call. After a lost answer, call again with the same one: the answer is the same and nothing moves |
+| `event` | `message`, or `tick` when only time has passed |
+| `number` | The guest's number |
+| `text` | What the guest wrote or tapped. A tap comes back as the words of its button. Empty for a voice note, a picture or a tick |
+| `attachments` | How many files came with it |
+| `sent_at` | When the message was sent, as an ISO time, or empty. After ten minutes on the way it no longer answers the last question |
+
+It reads:
+
+| Value | What to do |
+|---|---|
+| `text` | Say it. When it is empty, say nothing |
+| `choices` | Up to three buttons of at most 20 characters |
+| `then` | `wait`: wait for the guest, and give up without a word after 30 minutes. `soon`: call again with a `tick` after 60 seconds. `later`: the same after 300 seconds. `end`: the conversation is over |
+
+After `soon` and `later` a message from the guest is passed on at once, without
+waiting for the tick.
+
+```json
+{"call": "conv-81-4", "event": "message", "number": "15550001111",
+ "text": "8è diswa", "attachments": 0, "sent_at": "2026-08-08T17:00:12-04:00"}
+```
+
+```json
+{"message": {
+  "text": "Men sa nou genyen pou ou.\nJodi a, soti 8è pou rive 10è diswa (2 èdtan)\nChanm estanda: 1 000 goud\nKi chanm ou vle?",
+  "choices": ["Estanda, 1 000 G", "Chanje lè a"],
+  "then": "wait"
+}}
+```
+
+While a request waits for the reception, `then` is `soon` for 20 minutes and
+`later` after that, for 16 hours at most. When the reception has answered, or has
+not answered in time, the guest gets a notice that says only that there is news
+for him. The news itself comes when he asks for it, so that nothing shows on a
+telephone lying on a table. After it, the line never writes first.
+
+The guest can write instead of tapping, and at any step ask for the prices, the
+address or a person, go back, cancel, or change the language with `KR` or `FR`.
+What he writes to the reception arrives on the Requests page.
+
+The conversation is kept in the cache for one hour and nowhere else. One left
+halfway leaves nothing in the hotel's records. One that is lost starts again from
+what the number has open.
 
 ### Hardware Device
 

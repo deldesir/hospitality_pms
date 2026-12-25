@@ -3,7 +3,7 @@
 What is defended here: a request holds nothing and creates nothing until the reception says
 yes; it then takes its room under the lock every booking takes, so the last room is given
 once; it expires at its hour with or without the scheduler; the guest can give it up before
-the answer and after it; every refusal has its code; and the caller's key opens six calls on
+the answer and after it; every refusal has its code; and the caller's key opens its calls on
 one property, never a guest, a folio or another number's request.
 
 The hotel
@@ -355,7 +355,7 @@ class TestRefusalsHaveACode(RequestsCase):
 			self.assertEqual((self.status(answer)["state"], self.reservations()), ("waiting", []))
 			self.assertEqual(service.confirm(self.row(answer), accepted_total=50)["state"], "confirmed")
 			told = self.status(answer)
-			self.assertEqual((told["total"], told["price_changed"]), (50, 1))
+			self.assertEqual((told["total"], told["shown_total"], told["price_changed"]), (50, 40, 1))
 
 	def test_the_same_request_twice_is_one(self):
 		with self.at("17:00"):
@@ -528,6 +528,33 @@ class TestTheReception(RequestsCase):
 			self.assertEqual(frappe.db.get_value(REQUEST, name, "answered_by"), clerk)
 
 
+class TestTheNameOnAButton(IntegrationTestCase):
+	def short(self, language, **names):
+		return booking_offer.labels(frappe._dict(code="AC", **names), language)["short_label"]
+
+	def test_it_is_made_from_the_name_in_each_language(self):
+		names = {"label": "Deluxe AC", "label_ht": "Chanm klimatize", "label_fr": "Chambre climatisée"}
+		self.assertEqual(self.short("ht", **names), "Klimatize")
+		self.assertEqual(self.short("fr", **names), "Climatisée")
+		self.assertEqual(self.short(None, **names), "Deluxe AC")
+		self.assertEqual(booking_offer.labels(frappe._dict(code="AC", **names), "fr")["label"], "Chambre climatisée")
+
+	def test_the_one_the_hotel_wrote_serves_both_languages(self):
+		names = {"label": "Deluxe AC", "label_ht": "Chanm klimatize", "label_fr": "Chambre climatisée", "short_label": "Klim"}
+		self.assertEqual((self.short("ht", **names), self.short("fr", **names)), ("Klim", "Klim"))
+
+	def test_only_the_word_room_is_taken_away_and_ten_characters_are_left(self):
+		for name, short in (
+			("Chanm ak de kabann", "Ak de kaba"),
+			("Chambre", "Chambre"),
+			("Suite royale", "Suite roya"),
+			("Chambrette simple", "Chambrette"),
+			("CHAMBRE double", "Double"),
+		):
+			with self.subTest(name):
+				self.assertEqual(self.short("fr", label=name), short)
+
+
 class TestTheKey(RequestsCase):
 	tag = "RQKY"
 
@@ -542,6 +569,24 @@ class TestTheKey(RequestsCase):
 			make_channel(self.fixtures, self.prop, "RQKY-OTA", channel_type="OTA Direct")
 		with self.assertRaises(ConfigurationError):
 			make_channel(self.fixtures, self.prop, "RQKY-WEAK", request_key="secret")
+
+	def test_a_line_for_requests_needs_a_telephone(self):
+		silent = self.fixtures.property("RT", time_zone=ZONE, phone=None)
+		with self.assertRaises(ConfigurationError):
+			make_channel(self.fixtures, silent, f"RT-{self.tag}")
+		# a channel that takes none is not concerned
+		self.assertTrue(make_channel(self.fixtures, silent, f"RTPUSH-{self.tag}", takes_requests=0))
+		frappe.db.set_value("Property", silent, "phone", "+15550009998")
+		self.assertTrue(make_channel(self.fixtures, silent, f"RT-{self.tag}"))
+		# and the number is kept as long as the line is open
+		hotel = frappe.get_doc("Property", silent)
+		hotel.phone = None
+		with self.assertRaises(ConfigurationError):
+			hotel.save(ignore_permissions=True)
+		frappe.db.set_value("Booking Channel", f"RT-{self.tag}", "is_active", 0)
+		hotel.reload()
+		hotel.phone = None
+		hotel.save(ignore_permissions=True)
 
 	def shown(self, *properties) -> tuple:
 		flags = {row["name"]: row["shows_booking_requests"] for row in properties_api.get_property_context()["properties"]}
@@ -602,17 +647,27 @@ class TestTheKey(RequestsCase):
 		with self.assertRaises(frappe.TooManyRequestsError):
 			booking_callers.authenticate(self.key(slow))
 
-	def test_a_visitor_can_call_these_six_functions_and_the_payment_callback(self):
+	def test_a_visitor_can_call_these_seven_functions_and_the_payment_callback(self):
 		open_to_all = {
 			f"{method.__module__.rpartition('.')[2]}.{method.__name__}"
 			for method in frappe.guest_methods
 			if method.__module__.startswith("hospitality_pms.")
 		}
-		self.assertLessEqual({f"outside_bookings.{name}" for name in ("hello", "quote", "request", "status", "cancel", "message")}, open_to_all)
+		self.assertLessEqual({f"outside_bookings.{name}" for name in ("hello", "quote", "request", "status", "cancel", "message", "talk")}, open_to_all)
 		self.assertLessEqual(
 			open_to_all,
-			{f"outside_bookings.{name}" for name in ("hello", "quote", "request", "status", "cancel", "message")} | {"payments.webhook"},
+			{f"outside_bookings.{name}" for name in ("hello", "quote", "request", "status", "cancel", "message", "talk")} | {"payments.webhook"},
 		)
+
+	def test_what_a_caller_needs_to_put_an_answer_into_words(self):
+		with self.at("17:00"):
+			self.assertEqual(service.hello(self.channel, number=MARIE)["offer"]["days_ahead"], 30)
+			answer = self.ask()
+			service.confirm(self.row(answer))
+			# told once the guest has read it, and no sooner
+			self.assertEqual(self.status(answer)["told"], 0)
+			self.status(answer, shown="confirmed")
+			self.assertEqual(service.hello(self.channel, number=MARIE)["number"]["open"]["told"], 1)
 
 	def test_another_number_and_another_hotel_are_out_of_reach(self):
 		elsewhere = self.fixtures.property("RZ", time_zone=ZONE)

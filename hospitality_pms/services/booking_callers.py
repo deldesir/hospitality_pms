@@ -2,7 +2,7 @@
 
 A website or a messaging line has no Frappe session and gets none. It holds one key, made on
 its `Booking Channel` and kept there as a Password field, and names the channel with it. The
-key opens the six calls of `api/outside_bookings.py`, on the property of that channel: the
+key opens the calls of `api/outside_bookings.py`, on the property of that channel: the
 property is read from the channel and is never an argument.
 """
 

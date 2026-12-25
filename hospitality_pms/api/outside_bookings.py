@@ -1,25 +1,28 @@
-"""The six calls of a website or a messaging line that asks for a room for a guest.
+"""The calls of a website or a messaging line that asks for a room for a guest.
 
 `allow_guest`, because the caller has no Frappe session and is given none. Its key is
-checked before any argument is read (`booking_callers.authenticate`), and it opens these six
+checked before any argument is read (`booking_callers.authenticate`), and it opens these
 functions for one property and nothing else: there is no way from here to a guest record, a
 folio or a reservation, and a request is only read by its code and its number together.
 
-Answers are codes and values, never a sentence. What a guest reads is written by the caller,
-in the guest's language. An expected refusal is a normal answer carrying `error`; only a
-wrong key (401), too many calls (429) and a fault of the app (500, `{"error": "fault"}`) come
-back with another status. The administrator's guide describes every call with an example.
+Six of them answer with codes and values, never a sentence: what a guest reads is written by
+the caller, in the guest's language. The seventh, `talk`, is for a caller that writes nothing
+of its own. It leads the whole conversation with the other six and answers with the words.
+
+An expected refusal is a normal answer carrying `error`; only a wrong key (401), too many
+calls (429) and a fault of the app (500, `{"error": "fault"}`) come back with another status.
+The administrator's guide describes every call with an example.
 """
 
 import frappe
 
-from hospitality_pms.services import booking_callers, booking_offer
+from hospitality_pms.services import booking_callers, booking_offer, booking_talk
 from hospitality_pms.services import booking_requests as service
 
 Value = str | int | float | None
 
 
-def _answer(call, **values) -> dict:
+def _answer(call, /, **values) -> dict:
 	"""Check the key, make the call, and keep the app's own words away from the guest."""
 	channel = booking_callers.authenticate(
 		frappe.get_request_header(booking_callers.HEADER), getattr(frappe.local, "request_ip", None)
@@ -87,9 +90,9 @@ def request(
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
-def status(code: Value = None, number: Value = None, shown: Value = None) -> dict:
+def status(code: Value = None, number: Value = None, shown: Value = None, language: Value = None) -> dict:
 	"""What became of a request."""
-	return _answer(service.status, code=code, number=number, shown=shown)
+	return _answer(service.status, code=code, number=number, shown=shown, language=language)
 
 
 @frappe.whitelist(allow_guest=True, methods=["POST"])
@@ -102,3 +105,21 @@ def cancel(code: Value = None, number: Value = None) -> dict:
 def message(number: Value = None, text: Value = None, language: Value = None, code: Value = None) -> dict:
 	"""A few words for the reception."""
 	return _answer(service.message, number=number, text=text, language=language, code=code)
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])
+def talk(
+	call: Value = None,
+	event: Value = None,
+	number: Value = None,
+	text: Value = None,
+	attachments: Value = None,
+	sent_at: Value = None,
+) -> dict:
+	"""One turn of the conversation in which a guest asks for a room, words included.
+
+	`call` names this very call: sent again after a lost answer, it is answered the same.
+	"""
+	return _answer(
+		booking_talk.talk, call=call, event=event, number=number, text=text, attachments=attachments, sent_at=sent_at
+	)

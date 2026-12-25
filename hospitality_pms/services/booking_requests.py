@@ -155,13 +155,14 @@ def hello(channel, *, number=None, sent_at=None, language=None) -> dict:
 			"departure_hour": short_stay.clock(short_stay.as_time(short_stay.house_hours(channel.property)[1])),
 			"currency": property_doc.currency,
 			"prices": booking_offer.price_list(channel, language),
+			"days_ahead": cint(setting(channel, "days_ahead")),
 		},
 		"number": {
 			"standing": "call_only" if _must_call(channel, phone, rows) else "served",
 			"language": last_language,
-			"open": _facts(channel, open_row) if open_row else None,
+			"open": _facts(channel, open_row, language) if open_row else None,
 		},
-		"late": int(_sent_long_ago(sent_at, channel.property)),
+		"late": int(sent_long_ago(sent_at, channel.property)),
 	}
 
 
@@ -257,12 +258,12 @@ def request(
 	return _facts(channel, row)
 
 
-def status(channel, *, code=None, number=None, shown=None) -> dict:
+def status(channel, *, code=None, number=None, shown=None, language=None) -> dict:
 	"""What became of a request. `shown` is the state the guest has just been told."""
 	row = _own(channel, code, number)
 	if not row:
 		return {"error": "not_found"}
-	facts = _facts(channel, row)
+	facts = _facts(channel, row, _language(language))
 	if shown and shown == facts["state"] and shown != row.shown_state:
 		frappe.db.set_value(REQUEST_DOCTYPE, row.name, "shown_state", shown, update_modified=False)
 	return facts
@@ -772,10 +773,10 @@ def _unread_answer(rows: list[dict]) -> dict | None:
 	return latest if state in ANSWERS and latest.shown_state != state else None
 
 
-def _facts(channel, row) -> dict:
-	"""A request in the values of a call."""
+def _facts(channel, row, language: str | None = None) -> dict:
+	"""A request in the values of a call, the room named in the language asked for or in the guest's."""
 	kind = booking_offer.kind_of_room(channel, row.room_type_code)
-	named = booking_offer.labels(kind, row.language) if kind else {}
+	named = booking_offer.labels(kind, language or row.language) if kind else {}
 	state = _state(row)
 	start, end = _hours(row)
 	nights = (getdate(row.departure_date) - getdate(row.arrival_date)).days
@@ -789,7 +790,9 @@ def _facts(channel, row) -> dict:
 		"room_label": named.get("label") or row.room_type_code,
 		"name": row.guest_name,
 		"total": total,
+		"shown_total": flt(row.total_amount),
 		"currency": row.currency,
+		"told": int(row.shown_state == state),
 		"price_changed": int(_differs(total, row.total_amount)),
 		"answer_due_by": _told(row.answer_due_by, row.property) if state == "waiting" else None,
 		"held_until": _told(row.held_until, row.property) if state == "confirmed" else None,
@@ -1001,7 +1004,8 @@ def _told(stored, property_name: str) -> str | None:
 	return zoned.astimezone(get_time_zone(property_name)).isoformat()
 
 
-def _sent_long_ago(sent_at, property_name: str) -> bool:
+def sent_long_ago(sent_at, property_name: str) -> bool:
+	"""Whether a message has been on its way for so long that its "now" is no longer now."""
 	try:
 		sent = dt.datetime.fromisoformat(str(sent_at or "").strip())
 	except ValueError:

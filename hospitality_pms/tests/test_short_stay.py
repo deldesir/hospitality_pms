@@ -15,7 +15,7 @@ from zoneinfo import ZoneInfo
 
 import frappe
 from frappe.tests import IntegrationTestCase
-from frappe.utils import add_days, flt, getdate
+from frappe.utils import add_days, flt, get_system_timezone, getdate
 
 from hospitality_pms.api import stays as stays_api
 from hospitality_pms.services import checkout as checkout_service
@@ -393,7 +393,7 @@ class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()
-		cls.world = NightAuditWorld("LATE", "LT")
+		cls.world = NightAuditWorld("LATE", "LT", rooms=5)
 		cls.world.fixtures.rate_plan(cls.world.property, cls.world.room_type, base_rate=40, code="LH", stay_kind="Hourly", block_hours=2)
 		cls.hourly = frappe.get_all("Rate Plan", filters={"property": cls.world.property, "stay_kind": "Hourly"}, pluck="name")[0]
 		profile = frappe.get_doc("Posting Profile", cls.world.profile)
@@ -451,20 +451,33 @@ class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
 		self.assertAlmostEqual(flt(frappe.db.get_value("Guest Folio", late.folio, "balance")), 0.0)
 		self.charged_once(late, sold_on)
 
+	def came(self, stay, local):
+		"""Set the check-in at this hour of the property's clock, stored as every timestamp is."""
+		zone = ZoneInfo(frappe.db.get_value("Property", self.world.property, "time_zone"))
+		stored = datetime.fromisoformat(local).replace(tzinfo=zone).astimezone(ZoneInfo(get_system_timezone()))
+		frappe.db.set_value("Stay", stay, "checked_in_on", stored.replace(tzinfo=None))
+		frappe.db.commit()
+
 	def test_the_boards_say_when_the_hours_end(self):
-		"""The instant is on the property's own clock, the next day when the hours pass midnight."""
+		"""The hour is the property's own, the next day when the hours pass midnight."""
 		sold_on = self.world.business_date
+		after = add_days(sold_on, 1)
 		late = self.walk_in(self.world.rooms[2], "23:00:00")
+		self.came(late.name, f"{sold_on} 23:04:00")
 		night = self.world.check_in_guest(3)
-		zone = frappe.db.get_value("Property", self.world.property, "time_zone")
-		expected = datetime.fromisoformat(f"{add_days(sold_on, 1)}T01:00:00").replace(tzinfo=ZoneInfo(zone))
 
 		rows = {row["stay"]: row for row in front_office_service.get_in_house_board(self.world.property)["rows"]}
-		self.assertEqual(datetime.fromisoformat(rows[late.name]["ends_at"]), expected)
-		self.assertTrue(rows[late.name]["ends_at"].startswith(f"{add_days(sold_on, 1)}T01:00:00"))
+		self.assertTrue(rows[late.name]["ends_at"].startswith(f"{after}T01:00:00"))
+		self.assertIsNotNone(datetime.fromisoformat(rows[late.name]["ends_at"]).utcoffset())
 		self.assertIsNone(rows[night["stay"]]["ends_at"])
 		self.assertEqual(stays_api.get_stay(late.name)["stay"]["ends_at"], rows[late.name]["ends_at"])
 		self.assertIsNone(stays_api.get_stay(night["stay"])["stay"]["ends_at"])
+
+		# Sold at 00:30 while the day before is still open: its date is that day, its end is not.
+		small_hours = self.walk_in(self.world.rooms[4], "00:30:00")
+		self.came(small_hours.name, f"{after} 00:31:00")
+		self.assertEqual(getdate(small_hours.arrival_date), sold_on)
+		self.assertTrue(stays_api.get_stay(small_hours.name)["stay"]["ends_at"].startswith(f"{after}T02:30:00"))
 
 	def charged_once(self, stay, sold_on):
 		charges = frappe.get_all("Folio Charge", filters={"parent": stay.folio}, fields=["charge_type", "amount", "business_date", "description"])

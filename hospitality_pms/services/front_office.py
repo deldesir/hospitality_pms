@@ -1153,6 +1153,7 @@ def get_in_house_board(property_name: str) -> dict:
 			"stay_kind",
 			"arrival_time",
 			"departure_time",
+			"checked_in_on",
 			"nights",
 			"adults",
 			"children",

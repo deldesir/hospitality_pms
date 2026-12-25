@@ -12629,6 +12629,43 @@ msgstr ""
 msgid "The request snapshot kept for reconciliation: what would have been sent to ERPNext for this attempt."
 msgstr ""
 
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid ""
+"Room {0} cannot be kept for all of this stay: it is closed, or needed for "
+"another stay already sold. Choose another room."
+msgstr ""
+
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid ""
+"No room of type {0} is free for the whole of this stay. Choose another room "
+"type or another date."
+msgstr ""
+
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid ""
+"No room of type {0} is free for the whole stay from {1} to {2}, so the "
+"guest would have to change rooms. Choose another room type, or book the "
+"nights as separate stays."
+msgstr ""
+
+#: hospitality_pms/services/stays.py
+#, python-brace-format
+msgid ""
+"The rooms of type {0} still free are needed for stays already sold. Choose "
+"a room of another type."
+msgstr ""
+
+#: hospitality_pms/services/stays.py
+#, python-brace-format
+msgid ""
+"The rooms of type {0} are needed for stays already sold if this guest stays "
+"until {1}. Choose an earlier departure, or move the guest to another room "
+"type first."
+msgstr ""
+
 #: hospitality_pms/services/short_stay.py
 #, python-brace-format
 msgid ""

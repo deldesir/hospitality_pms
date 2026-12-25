@@ -596,20 +596,154 @@ def check_demand(
 	exclude_reservation: str | None = None,
 	current: bool = False,
 ) -> list[dict]:
-	"""Check what a whole booking needs, night by night, not line by line.
+	"""Raise unless every line of a booking can have one room for its whole stay.
+
+	`current` carries the same meaning as it does on `check_availability`, and
+	`confirm` - the one place a booking actually takes its inventory - sets it.
+	`decide` says how the count and the plan of the rooms settle it together.
+
+	Returns one result per room type and kind of stay, in the shape `overbooking_evidence`
+	expects, so the Wave-1 override audit keeps working unchanged. `changes` in it are the stays
+	given a room ahead that have to change it, as `room_plan.find_rooms` names them.
+	"""
+	by_type = defaultdict(list)
+	for line in lines:
+		by_type[line.room_type].append(line)
+
+	checks = []
+	for room_type, asked in by_type.items():
+		checks += decide(
+			property_name,
+			room_type,
+			asked,
+			lambda asked=asked: _count_demand(
+				property_name,
+				asked,
+				allow_overbooking=allow_overbooking,
+				exclude_reservation=exclude_reservation,
+				current=current,
+			),
+			allow_overbooking=allow_overbooking,
+			exclude_reservation=exclude_reservation,
+			current=current,
+		)
+	return checks
+
+
+def check_stay(
+	property_name: str,
+	room_type: str,
+	arrival,
+	departure,
+	rooms: int = 1,
+	*,
+	arrival_time=None,
+	departure_time=None,
+	allow_overbooking: bool = False,
+	current: bool = False,
+) -> list[dict]:
+	"""`check_demand` for a stay that is no booking yet."""
+	line = frappe._dict(
+		room_type=room_type,
+		rooms=max(int(rooms or 1), 1),
+		arrival_date=getdate(arrival),
+		departure_date=getdate(departure),
+		arrival_time=arrival_time,
+		departure_time=departure_time,
+	)
+	return check_demand(property_name, [line], allow_overbooking=allow_overbooking, current=current)
+
+
+def decide(
+	property_name: str,
+	room_type: str,
+	asked,
+	counted,
+	*,
+	allow_overbooking: bool = False,
+	exclude_reservation: str | None = None,
+	exclude_line: str | None = None,
+	current: bool = False,
+	since: int | None = None,
+	refusal: str | None = None,
+	may_refuse: bool = True,
+) -> list[dict]:
+	"""Settle whether the lines `asked` can be sold: `counted()` counts the rooms, `room_plan` places the stays.
+
+	The plan has the last word, because it answers what the count only approaches. It finds the
+	room the count misses, where a short stay follows a guest who leaves, and it refuses the stay
+	whose nights are each free in another room. Where the plan has no answer the count decides,
+	and so it does for an authorised overbooking, which sells past any plan.
+
+	`refusal` is what to say when the plan refuses. With `may_refuse=False` the plan only finds
+	the room the count missed, for a stay that is sold already. The rest is as `find_rooms` takes it.
+
+	Returns what `counted` returns, with the plan's `changes` on each result, or raises its refusal.
+	"""
+	from hospitality_pms.services import room_plan
+
+	if allow_overbooking:
+		return counted()
+
+	full, said = None, len(frappe.local.message_log)
+	try:
+		checks = counted()
+	except AvailabilityError as error:
+		full = error
+	if not full and not may_refuse:
+		return checks
+
+	plan = room_plan.find_rooms(
+		property_name,
+		room_type,
+		asked,
+		exclude_reservation=exclude_reservation,
+		exclude_line=exclude_line,
+		current=current,
+		since=since,
+	)
+	if full and not plan.fits:
+		raise full
+	if plan.fits is False:
+		named = [line.get("assigned_room") for line in asked if line.get("assigned_room")]
+		if named:
+			anywhere = room_plan.find_rooms(
+				property_name,
+				room_type,
+				[{**{field: line.get(field) for field in room_plan.FIELDS}, "assigned_room": None} for line in asked],
+				exclude_reservation=exclude_reservation,
+				exclude_line=exclude_line,
+				current=current,
+				since=since,
+			)
+			if anywhere.fits:
+				throw(room_plan.not_this_room(named), exc=AvailabilityError)
+		throw(refusal or room_plan.no_single_room(room_type, asked), exc=AvailabilityError)
+	if full:
+		if len(frappe.local.message_log) > said:
+			frappe.clear_last_message()                         # the count's sentence, which no longer holds
+		rooms = sum(max(int(line.get("rooms") or 1), 1) for line in asked)
+		checks = [{"room_type": room_type, "rooms": rooms, "min_available": rooms, "overbooking_limit": 0}]
+	return [{**check, "changes": plan.changes} for check in checks]
+
+
+def _count_demand(
+	property_name: str,
+	lines,
+	*,
+	allow_overbooking: bool = False,
+	exclude_reservation: str | None = None,
+	current: bool = False,
+) -> list[dict]:
+	"""Count what a whole booking needs, night by night, not line by line.
 
 	Once a three-room booking is three rows of one room each, asking
 	`check_availability` once per row asks "is there a room free?" three times -
 	and a house with one room left answers yes to all three. The demand has to
 	be summed per room type per night before it is compared with anything.
 
-	`current` carries the same meaning as it does on `check_availability`, and
-	`confirm` - the one place a booking actually takes its inventory - sets it.
 	Summing the demand correctly and then comparing it with a stale count sells
-	the same room twice just as surely as not summing it at all.
-
-	Returns one result per room type, in the shape `overbooking_evidence`
-	expects, so the Wave-1 override audit keeps working unchanged.
+	the same room twice just as surely as not summing it at all, hence `current`.
 	"""
 	demand: dict[str, dict] = defaultdict(lambda: defaultdict(int))
 	short_lines = []

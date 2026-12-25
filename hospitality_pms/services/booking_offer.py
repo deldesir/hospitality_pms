@@ -20,7 +20,7 @@ import frappe
 from frappe.utils import cint, flt, getdate
 
 from hospitality_pms.services import short_stay
-from hospitality_pms.services.availability import check_availability
+from hospitality_pms.services.availability import check_stay
 from hospitality_pms.services.exceptions import AvailabilityError, HospitalityPMSError
 from hospitality_pms.services.property import get_business_date, get_local_now, get_property
 from hospitality_pms.services.rates import get_applicable_rate_plans, get_rate_breakdown
@@ -175,9 +175,10 @@ def is_free(property_name: str, room_type: str, stay_kind: str, day, start, end,
 	"""Whether one room can be sold, without saying how many are left."""
 	try:
 		if stay_kind == short_stay.HOURLY:
-			short_stay.check_short_availability(property_name, room_type, day, start, end)
+			hours = {"arrival_time": short_stay.as_time(start), "departure_time": short_stay.as_time(end)}
+			check_stay(property_name, room_type, day, day, **hours)
 		else:
-			check_availability(property_name, room_type, day, day + dt.timedelta(days=nights))
+			check_stay(property_name, room_type, day, day + dt.timedelta(days=nights))
 	except AvailabilityError:
 		frappe.clear_last_message()
 		return False

@@ -63,6 +63,10 @@
           <p v-if="!row.fits_occupancy" class="mt-2 text-p-sm text-ink-amber-4">
             {{ t('page.availability.does_not_fit') }}
           </p>
+          <p v-else-if="row.no_single_room" class="mt-2 text-p-sm text-ink-amber-4">
+            {{ t('page.availability.no_single_room') }}
+          </p>
+          <RoomChanges v-else-if="row.room_changes?.length" class="mt-2" :changes="row.room_changes" />
 
           <!-- Per-night detail: the desk needs to see which night is the constraint. -->
           <div class="mt-3 overflow-x-auto">
@@ -103,6 +107,7 @@ import { Button, FormControl } from 'frappe-ui'
 import { computed, reactive, watch } from 'vue'
 
 import PageHeader from '@/components/PageHeader.vue'
+import RoomChanges from '@/components/RoomChanges.vue'
 import EmptyState from '@/components/states/EmptyState.vue'
 import ErrorState from '@/components/states/ErrorState.vue'
 import { availabilitySearchResource } from '@/resources/availability'

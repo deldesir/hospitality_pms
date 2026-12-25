@@ -19,7 +19,10 @@
 
         <LoadingState v-if="rooms.loading && !rooms.data" />
 
-        <EmptyState v-else-if="!roomOptions.length" :message="t('page.reservation.no_assignable')" />
+        <template v-else-if="!roomOptions.length">
+          <EmptyState :message="t('page.reservation.no_assignable')" />
+          <RoomChanges :ask="askedStay" @leave="open = false" />
+        </template>
 
         <template v-else>
           <FormControl
@@ -63,6 +66,7 @@
 import { Button, Dialog, ErrorMessage, FormControl } from 'frappe-ui'
 import { computed, reactive, ref, watch } from 'vue'
 
+import RoomChanges from '@/components/RoomChanges.vue'
 import EmptyState from '@/components/states/EmptyState.vue'
 import LoadingState from '@/components/states/LoadingState.vue'
 import { assignableRoomsResource } from '@/resources/availability'
@@ -103,6 +107,17 @@ const roomOptions = computed(() =>
 
 const selected = computed(() => (rooms.data || []).find((room) => room.name === form.room) || null)
 const selectedUnready = computed(() => Boolean(selected.value && !selected.value.ready))
+
+/** The stay the list came back empty for. */
+const askedStay = computed(() =>
+  props.line && {
+    property: property.activeName.value,
+    room_type: props.line.room_type,
+    arrival: props.line.arrival_date,
+    departure: props.line.departure_date,
+    exclude_line: props.line.name,
+  },
+)
 
 const canSubmit = computed(() => {
   if (!form.room || saving.value) return false

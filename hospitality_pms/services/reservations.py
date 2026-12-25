@@ -27,6 +27,8 @@ from hospitality_pms.services.availability import (
 	authorise_overbooking,
 	check_availability,
 	check_demand,
+	check_stay,
+	decide,
 	lock_room_type,
 	nights_between,
 	overbooking_evidence,
@@ -362,6 +364,10 @@ def confirm(reservation: str, *, allow_overbooking: bool = False, reason: str | 
 	_consume_corporate_credit(doc)
 
 	details = {"rooms": [{"room_type": line.room_type, "rooms": line.rooms} for line in doc.rooms]}
+	changes = {change["room_line"]: change for check in checks for change in check.get("changes", ())}
+	if changes:
+		# Stays given a room ahead that have to change it, for this one to have a single room.
+		details["room_changes"] = list(changes.values())
 
 	if overbooking_reason:
 		# Recorded on the transition itself rather than in a log of its own, so
@@ -1804,9 +1810,7 @@ def change_line_interval(
 	added = _added_nights(current_arrival, current_departure, new_arrival, new_departure)
 	business_date = getdate(get_business_date(doc.property))
 
-	checks = []
-
-	for segment_start, segment_end in added:
+	for segment_start, _segment_end in added:
 		# A night that has already been operated cannot be newly acquired: its
 		# night audit has run, so no room charge will ever post for it. Only the
 		# *added* nights are tested, so a stay already running from before the
@@ -1818,33 +1822,56 @@ def change_line_interval(
 				)
 			)
 
-		checks.append(
-			check_availability(
-				doc.property,
-				line["room_type"],
-				segment_start,
-				segment_end,
-				rooms=quantity,
-				allow_overbooking=allow_overbooking,
-				# Under the Room Type lock this move already holds - and
-				# therefore from the current row versions, not from the read
-				# view this request opened before the caller it queued behind
-				# committed its own booking (N1).
-				current=True,
-			)
-		)
-		# Where the added nights meet the nights already held, the guest keeps the room
-		# from check-out to check-in too, hours in which short stays are sold.
-		for day in (segment_start, segment_end):
-			if new_arrival < day < new_departure:
-				check_turnover_hours(
+	def counted() -> list[dict]:
+		found = []
+		for segment_start, segment_end in added:
+			found.append(
+				check_availability(
 					doc.property,
 					line["room_type"],
-					day,
-					quantity,
-					exclude_line=room_line,
-					overbooking=checks[-1]["overbooking_limit"] if allow_overbooking else 0,
+					segment_start,
+					segment_end,
+					rooms=quantity,
+					allow_overbooking=allow_overbooking,
+					# Under the Room Type lock this move already holds - and
+					# therefore from the current row versions, not from the read
+					# view this request opened before the caller it queued behind
+					# committed its own booking (N1).
+					current=True,
 				)
+			)
+			# Where the added nights meet the nights already held, the guest keeps the room
+			# from check-out to check-in too, hours in which short stays are sold.
+			for day in (segment_start, segment_end):
+				if new_arrival < day < new_departure:
+					check_turnover_hours(
+						doc.property,
+						line["room_type"],
+						day,
+						quantity,
+						exclude_line=room_line,
+						overbooking=found[-1]["overbooking_limit"] if allow_overbooking else 0,
+					)
+		return found
+
+	# The count reads the added nights. The plan is asked about the whole stay on its new dates,
+	# in any room: whether the room given ahead is free then is `_assert_room_free`'s question.
+	moved = frappe._dict(
+		room_type=line["room_type"], rooms=quantity, arrival_date=new_arrival, departure_date=new_departure
+	)
+	checks = (
+		decide(
+			doc.property,
+			line["room_type"],
+			[moved],
+			counted,
+			allow_overbooking=allow_overbooking,
+			exclude_line=room_line,
+			current=True,
+		)
+		if added
+		else []
+	)
 
 	# Restrictions are a property of the interval as a whole, not of the nights
 	# being added to it: a min-LOS of three, a closed-to-arrival Friday, a
@@ -2009,7 +2036,7 @@ def add_room_line(
 	# Current under the Room Type lock all the same: telling an agent a room is
 	# there because a rival's committed booking is missing from this
 	# transaction's snapshot is a wrong answer even when nothing is held yet.
-	check_availability(doc.property, room_type, arrival, departure, rooms=1, current=True)
+	check_stay(doc.property, room_type, arrival, departure, current=True)
 
 	doc.append(
 		"rooms",
@@ -2103,18 +2130,20 @@ def change_line_room_type(reservation: str, room_line: str, room_type: str) -> d
 
 	quantity = max(int(line["rooms"] or 1), 1)
 
-	check_availability(
+	row = _line_or_throw(doc, room_line)
+	check_stay(
 		doc.property,
 		room_type,
 		line["arrival_date"],
 		line["departure_date"],
 		rooms=quantity,
+		arrival_time=row.arrival_time,
+		departure_time=row.departure_time,
 		# The new type's row is locked by `_lock_line_chain` above; this is the
 		# read that has to be current under it (N1).
 		current=True,
 	)
 
-	row = _line_or_throw(doc, room_line)
 	previous_type = row.room_type
 	previous_room = row.assigned_room
 

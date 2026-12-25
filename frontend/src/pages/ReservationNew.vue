@@ -91,6 +91,12 @@
               <p class="mt-0.5 text-p-sm" :class="choice.bookable ? 'text-ink-green-3' : 'text-ink-red-3'">
                 {{ t('page.walk_in.min_available', { count: choice.min_available }) }}
               </p>
+              <p v-if="choice.no_single_room" class="mt-0.5 text-p-sm text-ink-gray-5">
+                {{ t('page.availability.no_single_room') }}
+              </p>
+              <p v-else-if="choice.room_changes?.length" class="mt-0.5 text-p-sm text-ink-gray-5">
+                {{ t('page.reservation_new.room_changes') }}
+              </p>
             </button>
           </div>
 

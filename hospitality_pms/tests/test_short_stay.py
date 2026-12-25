@@ -408,12 +408,17 @@ class TestShortStays(IntegrationTestCase):
 		self.pair_for(day, "19:00", "21:00")                                                     # overlaps the first
 		self.assertEqual(self.available_night(self.pair, day), 0)
 
-	def test_stays_that_have_their_rooms_keep_them(self):
+	def test_stays_that_have_their_rooms_keep_them_in_the_count(self):
+		"""The figures of a night count each room given. A sale goes through when one of them can change."""
 		apart, together = add_days(self.today, 154), add_days(self.today, 156)
 		self.pair_for(apart, "15:00", "17:00", room=0)
 		self.pair_for(apart, "18:00", "20:00", room=1)
 		self.assertEqual(self.available_night(self.pair, apart), 0)
-		self.refused(self.pair, self.night_pair, arrival=apart, departure=add_days(apart, 1))
+		night = {"arrival": str(apart), "departure": str(add_days(apart, 1))}
+		found = availability_api.search(**night, property=self.prop, room_type=self.pair, adults=1)["room_types"][self.pair]
+		self.assertEqual((found["bookable"], len(found["room_changes"])), (True, 1))
+		self.confirmed(self.pair, self.night_pair, **night)
+		self.refused(self.pair, self.night_pair, **night)
 		self.pair_for(together, "15:00", "17:00", room=1)
 		self.pair_for(together, "18:00", "20:00", room=1)
 		self.pair_for(together, "20:00", "22:00")

@@ -3,7 +3,7 @@
 What is defended here: a request holds nothing and creates nothing until the reception says
 yes; it then takes its room under the lock every booking takes, so the last room is given
 once; it expires at its hour with or without the scheduler; the guest can give it up before
-the answer and after it; every refusal has its code; and the caller's key opens six calls on
+the answer and after it; every refusal has its code; and the caller's key opens its calls on
 one property, never a guest, a folio or another number's request.
 
 The hotel
@@ -354,7 +354,7 @@ class TestRefusalsHaveACode(RequestsCase):
 			self.assertEqual((self.status(answer)["state"], self.reservations()), ("waiting", []))
 			self.assertEqual(service.confirm(self.row(answer), accepted_total=50)["state"], "confirmed")
 			told = self.status(answer)
-			self.assertEqual((told["total"], told["price_changed"]), (50, 1))
+			self.assertEqual((told["total"], told["shown_total"], told["price_changed"]), (50, 40, 1))
 
 	def test_the_same_request_twice_is_one(self):
 		with self.at("17:00"):
@@ -601,17 +601,27 @@ class TestTheKey(RequestsCase):
 		with self.assertRaises(frappe.TooManyRequestsError):
 			booking_callers.authenticate(self.key(slow))
 
-	def test_a_visitor_can_call_these_six_functions_and_the_payment_callback(self):
+	def test_a_visitor_can_call_these_seven_functions_and_the_payment_callback(self):
 		open_to_all = {
 			f"{method.__module__.rpartition('.')[2]}.{method.__name__}"
 			for method in frappe.guest_methods
 			if method.__module__.startswith("hospitality_pms.")
 		}
-		self.assertLessEqual({f"outside_bookings.{name}" for name in ("hello", "quote", "request", "status", "cancel", "message")}, open_to_all)
+		self.assertLessEqual({f"outside_bookings.{name}" for name in ("hello", "quote", "request", "status", "cancel", "message", "talk")}, open_to_all)
 		self.assertLessEqual(
 			open_to_all,
-			{f"outside_bookings.{name}" for name in ("hello", "quote", "request", "status", "cancel", "message")} | {"payments.webhook"},
+			{f"outside_bookings.{name}" for name in ("hello", "quote", "request", "status", "cancel", "message", "talk")} | {"payments.webhook"},
 		)
+
+	def test_what_a_caller_needs_to_put_an_answer_into_words(self):
+		with self.at("17:00"):
+			self.assertEqual(service.hello(self.channel, number=MARIE)["offer"]["days_ahead"], 30)
+			answer = self.ask()
+			service.confirm(self.row(answer))
+			# told once the guest has read it, and no sooner
+			self.assertEqual(self.status(answer)["told"], 0)
+			self.status(answer, shown="confirmed")
+			self.assertEqual(service.hello(self.channel, number=MARIE)["number"]["open"]["told"], 1)
 
 	def test_another_number_and_another_hotel_are_out_of_reach(self):
 		elsewhere = self.fixtures.property("RZ", time_zone=ZONE)

@@ -12634,6 +12634,46 @@ msgstr "L'enregistrement de rapprochement de chaque tentative de comptabilisatio
 msgid "The request snapshot kept for reconciliation: what would have been sent to ERPNext for this attempt."
 msgstr "L'instantané de la requête conservé pour le rapprochement : ce qui aurait été envoyé à ERPNext pour cette tentative."
 
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid ""
+"No room of type {0} is free for the whole of this stay. Choose another room "
+"type or another date."
+msgstr ""
+"Aucune chambre du type {0} n'est libre pendant tout ce séjour. Choisissez "
+"un autre type de chambre ou une autre date."
+
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid ""
+"No room of type {0} is free for the whole stay from {1} to {2}, so the "
+"guest would have to change rooms. Choose another room type, or book the "
+"nights as separate stays."
+msgstr ""
+"Aucune chambre du type {0} n'est libre pour tout le séjour du {1} au {2}, "
+"le client devrait donc changer de chambre. Choisissez un autre type de "
+"chambre, ou réservez les nuits en séjours séparés."
+
+#: hospitality_pms/services/stays.py
+#, python-brace-format
+msgid ""
+"The rooms of type {0} still free are needed for stays already sold. Choose "
+"a room of another type."
+msgstr ""
+"Les chambres du type {0} encore libres sont nécessaires pour des séjours "
+"déjà vendus. Choisissez une chambre d'un autre type."
+
+#: hospitality_pms/services/stays.py
+#, python-brace-format
+msgid ""
+"The rooms of type {0} are needed for stays already sold if this guest stays "
+"until {1}. Choose an earlier departure, or move the guest to another room "
+"type first."
+msgstr ""
+"Les chambres du type {0} sont nécessaires pour des séjours déjà vendus si "
+"ce client reste jusqu'au {1}. Choisissez un départ plus tôt, ou installez "
+"d'abord le client dans un autre type de chambre."
+
 #: hospitality_pms/services/short_stay.py
 #, python-brace-format
 msgid ""

@@ -125,9 +125,11 @@ def find_rooms(
 			for piece in pieces:
 				if not piece.short:
 					piece.start = min(piece.start, piece.first * DAY + since)
-		if inside and pieces[0].end > now:
-			pieces[0].start = max(pieces[0].start, now)
-			pieces[0].first = max(pieces[0].first, now // DAY)
+		if inside:                                            # in the room from now on, before check-in time too
+			first = pieces[0]
+			taken = max(now, first.first * DAY)
+			if taken < first.end:
+				first.start, first.first = taken, taken // DAY
 		asked += pieces
 	asked = _from(today, asked)
 	if not asked:
@@ -139,7 +141,7 @@ def find_rooms(
 		room_type,
 		asked,
 		rooms,
-		frappe._dict(check_in=check_in, check_out=check_out, cleaning=cleaning, now=now, today=today),
+		frappe._dict(check_in=check_in, check_out=check_out, cleaning=cleaning, today=today),
 		exclude_reservation,
 		exclude_line,
 		current,
@@ -184,7 +186,7 @@ def _sold(row, states: set, house, rooms) -> list[Piece]:
 	gone = not inside and not states.isdisjoint(OUT_OF_THE_ROOM)
 	first = pieces[0]
 	if inside:
-		first.start = min(first.start, house.now)                 # let in before check-in time
+		first.start = min(first.start, first.first * DAY)     # let in before check-in time: there all day
 	elif gone and not first.short:
 		first.end = (first.last + 1) * DAY                    # the last morning is given back
 	if row.assigned_room in rooms:

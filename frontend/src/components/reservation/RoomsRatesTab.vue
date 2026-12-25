@@ -891,7 +891,7 @@ function choicesFrom(resource, exclude = '') {
       bookable: Boolean(bucket.bookable),
       availability: bucket.bookable
         ? t('page.walk_in.min_available', { count: bucket.min_available })
-        : t('page.walk_in.not_bookable'),
+        : t(bucket.no_single_room ? 'page.availability.no_single_room' : 'page.walk_in.not_bookable'),
     }))
 }
 

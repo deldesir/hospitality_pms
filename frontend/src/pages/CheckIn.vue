@@ -77,10 +77,10 @@
               :disabled="lineState(line).assignable.loading"
             />
 
-            <EmptyState
-              v-if="!lineState(line).assignable.loading && !(lineState(line).assignable.data || []).length"
-              :message="t('page.check_in.no_rooms')"
-            />
+            <template v-if="!lineState(line).assignable.loading && !(lineState(line).assignable.data || []).length">
+              <EmptyState :message="t('page.check_in.no_rooms')" />
+              <RoomChanges :ask="{ ...askedStay(line), at_the_desk: 1 }" />
+            </template>
 
             <div
               v-if="selectedRoomInfo(line) && !selectedRoomInfo(line).ready"
@@ -167,6 +167,7 @@ import { computed, reactive, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 
 import PageHeader from '@/components/PageHeader.vue'
+import RoomChanges from '@/components/RoomChanges.vue'
 import EmptyState from '@/components/states/EmptyState.vue'
 import ErrorState from '@/components/states/ErrorState.vue'
 import LoadingState from '@/components/states/LoadingState.vue'
@@ -217,19 +218,21 @@ function lineState(line) {
       success: null,
     }
 
-    resource.fetch({
-      property: property.activeName.value,
-      room_type: line.room_type,
-      arrival: line.arrival_date,
-      departure: line.departure_date,
-      // Its own room stays in the list, and the hours of a stay for part of a day are the line's.
-      exclude_line: line.name,
-      check_in: 1,
-      include_unready: 1,
-    })
+    resource.fetch({ ...askedStay(line), check_in: 1, include_unready: 1 })
   }
 
   return lineStates[line.name]
+}
+
+function askedStay(line) {
+  return {
+    property: property.activeName.value,
+    room_type: line.room_type,
+    arrival: line.arrival_date,
+    departure: line.departure_date,
+    // Its own room stays in the list, and the hours of a stay for part of a day are the line's.
+    exclude_line: line.name,
+  }
 }
 
 function roomOptions(line) {

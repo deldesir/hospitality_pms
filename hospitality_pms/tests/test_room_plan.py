@@ -70,6 +70,8 @@ class TestRoomPlan(IntegrationTestCase):
 		).insert(ignore_permissions=True)
 		block.submit()
 		self.world.fixtures.track("Room Block", block.name)
+		# The block closes its own dates. The status it leaves on the room is for every date.
+		frappe.db.set_value("Hotel Room", room, "inventory_status", "Available")
 		frappe.db.commit()
 
 	def found(self, room_type, arrival, departure, rooms=1):

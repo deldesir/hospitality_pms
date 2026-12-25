@@ -233,7 +233,7 @@
                     {{ t('page.walk_in.by_the_hour') }}
                   </p>
                   <p v-else-if="!choice.bookable" class="mt-0.5 text-p-sm text-ink-gray-5">
-                    {{ t('page.walk_in.not_bookable') }}
+                    {{ choice.no_single_room ? t('page.availability.no_single_room') : t('page.walk_in.not_bookable') }}
                   </p>
                 </button>
               </div>
@@ -255,7 +255,10 @@
                   :options="roomOptions"
                 />
 
-                <EmptyState v-if="!roomRows.length" :message="t('page.walk_in.no_rooms')" />
+                <template v-if="!roomRows.length">
+                  <EmptyState :message="t('page.walk_in.no_rooms')" />
+                  <RoomChanges v-if="assignable.data && !assignable.loading" :ask="{ ...askedStay, at_the_desk: 1 }" />
+                </template>
 
                 <!-- An override, dressed as one. Whether this user may use it is
                      the server's decision (READINESS_OVERRIDE_ROLES); the screen
@@ -474,6 +477,7 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 
 import PageHeader from '@/components/PageHeader.vue'
+import RoomChanges from '@/components/RoomChanges.vue'
 import WalkInStepper from '@/components/WalkInStepper.vue'
 import EmptyState from '@/components/states/EmptyState.vue'
 import ErrorState from '@/components/states/ErrorState.vue'
@@ -796,8 +800,8 @@ function runSearch({ keepSelection = false } = {}) {
   }).catch(ignoreRejection)
 }
 
-/** The rooms free for the nights, or for the hours when the plan sells hours. */
-async function loadRooms() {
+/** The stay the form asks a room for: its nights, or its hours when the plan sells hours. */
+const askedStay = computed(() => {
   const day = arrivalDate.value
   const hours = shortKind.value
     ? {
@@ -808,10 +812,13 @@ async function loadRooms() {
       }
     : { arrival: businessDate.value, departure: draft.departure_date }
 
+  return { property: property.activeName.value, room_type: draft.room_type, ...hours }
+})
+
+/** The rooms free for the nights, or for the hours when the plan sells hours. */
+async function loadRooms() {
   await assignable.fetch({
-    property: property.activeName.value,
-    room_type: draft.room_type,
-    ...hours,
+    ...askedStay.value,
     walk_in: 1,
     include_unready: draft.allow_unready ? 1 : 0,
   }).catch(ignoreRejection)

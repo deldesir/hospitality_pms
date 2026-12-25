@@ -7144,6 +7144,10 @@ msgstr ""
 msgid "Most Nights in a Request"
 msgstr ""
 
+#: hospitality_pms/services/stays.py:820
+msgid "Move one of the two to another room first."
+msgstr ""
+
 #: hospitality_pms/services/reservations.py:853
 msgid "Move the guest with a room change instead, so the room, its occupancy and the folio move with them."
 msgstr ""

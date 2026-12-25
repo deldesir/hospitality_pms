@@ -337,11 +337,13 @@ def check_short_availability(
 	exclude_line: str | None = None,
 	current: bool = False,
 	beside=(),
+	overbooking: int = 0,
 ) -> dict:
 	"""Raise unless `rooms` of `room_type` are free on `date` between the two times.
 
 	`end` past 24:00 is on the next date, which is then counted as well. `beside` holds the
 	other lines of the booking being checked, which hold nothing yet and need their rooms too.
+	`overbooking` is the number of rooms a caller with that authority may sell beyond the count.
 
 	Same contract as `availability.check_availability`: a caller about to commit inventory
 	holds the room-type lock and passes `current=True`.
@@ -377,7 +379,7 @@ def check_short_availability(
 	)
 	taken += rooms_for(rivals, cleaning_minutes(property_name))
 	available = sellable - taken
-	if available < rooms:
+	if available + overbooking < rooms:
 		throw(
 			_("Only {0} room(s) of type {1} are free on {2} between {3} and {4}; {5} requested.").format(
 				max(available, 0), room_type, date, as_time(start)[:5], as_time(end)[:5], rooms
@@ -385,6 +387,20 @@ def check_short_availability(
 			exc=AvailabilityError,
 		)
 	return {"room_type": room_type, "rooms": rooms, "min_available": available, "overbooking_limit": 0}
+
+
+def check_turnover_hours(property_name: str, room_type: str, day, rooms: int = 1, *, exclude_line=None, overbooking: int = 0):
+	"""Raise unless a guest who was to leave on `day` can keep the room until check-in time.
+
+	The hours between check-out and check-in belong to no night, and short stays are sold in
+	them. A stay made longer, or moved so that this day falls inside it, needs them too. The
+	caller holds the room-type lock.
+	"""
+	check_in, check_out = house_hours(property_name)
+	if check_out < check_in:
+		check_short_availability(
+			property_name, room_type, day, check_out, check_in, rooms, exclude_line=exclude_line, current=True, overbooking=overbooking
+		)
 
 
 def _short_rivals(property_name, date, start: int, end: int, room_type=None, beside=(), **kwargs) -> list:

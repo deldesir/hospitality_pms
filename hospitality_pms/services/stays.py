@@ -600,9 +600,19 @@ def change_room(
 	# consumed - with a current read under the room-type lock taken above, and
 	# honouring the overbooking authority granted at the top. Same-type moves skip
 	# this: the line already counts against that type, so its own count is unchanged.
+	# Every other line of the booking keeps its room, so none is left out of the count.
 	if cross_type:
 		check_start = max(getdate(get_business_date(doc.property)), interval_start)
-		if check_start < interval_end:
+		if interval_start == interval_end and not allow_overbooking:      # a short stay needs its hours
+			short_stay.check_short_availability(
+				doc.property,
+				target_type,
+				interval_start,
+				*short_stay.span(doc.get("arrival_time"), doc.get("departure_time")),
+				exclude_line=line_name,
+				current=True,
+			)
+		elif check_start < interval_end:
 			check_availability(
 				doc.property,
 				target_type,
@@ -610,7 +620,6 @@ def change_room(
 				interval_end,
 				rooms=1,
 				allow_overbooking=allow_overbooking,
-				exclude_reservation=line["parent"] if line else doc.reservation,
 				current=True,
 			)
 
@@ -784,6 +793,16 @@ def extend_stay(
 		current=True,
 	)
 
+	# The day the guest was to leave now falls inside the stay, its hours between
+	# check-out and check-in included. No night counts them, and short stays are sold there.
+	short_stay.check_turnover_hours(
+		doc.property,
+		doc.room_type,
+		current_departure,
+		exclude_line=target["reservation_room_line"],
+		overbooking=check["overbooking_limit"] if allow_overbooking else 0,
+	)
+
 	# Room-type capacity and this particular room are different questions, and
 	# an overbooking override answers only the first. Selling one more room of a
 	# type the house does not have is a management decision; putting two guests
@@ -791,6 +810,17 @@ def extend_stay(
 	reservation_service._assert_room_free(
 		doc.room, current_departure, new_departure, exclude_line=target["reservation_room_line"]
 	)
+	check_in, check_out = short_stay.house_hours(doc.property)
+	if check_out < check_in:
+		reservation_service._assert_room_free(
+			doc.room,
+			current_departure,
+			current_departure,
+			exclude_line=target["reservation_room_line"],
+			remedy=_("Move one of the two to another room first."),
+			arrival_time=short_stay.as_time(check_out),
+			departure_time=short_stay.as_time(check_in),
+		)
 
 	if line:
 		reservation_service.set_line_interval(line["name"], departure=new_departure)

@@ -12719,6 +12719,10 @@ msgstr "Ce client ne peut pas faire l'objet d'un check-in. Contactez un responsa
 msgid "This Number Must Call"
 msgstr "Ce numéro doit appeler"
 
+#: hospitality_pms/services/folio.py:410
+msgid "This line comes from the till. Record a return there, and the folio follows."
+msgstr "Cette ligne vient de la caisse. Enregistrez un retour à la caisse, et le folio suit."
+
 #: hospitality_pms/services/folio.py:472
 msgid "This line is money given back to the guest and cannot be reversed. Record a new payment instead."
 msgstr "Cette ligne est de l'argent rendu au client et ne peut pas être contre-passée. Enregistrez plutôt un nouveau paiement."

@@ -164,7 +164,7 @@
                       {{ formatCurrency(group.original.total_amount, folio.currency) }}
                     </p>
                     <Button
-                      v-if="!group.original.is_reversed && !group.original.reversal_of"
+                      v-if="group.original.can_be_reversed"
                       variant="ghost"
                       theme="red"
                       class="mt-1"
@@ -172,6 +172,12 @@
                     >
                       {{ t('page.folio.reverse') }}
                     </Button>
+                    <p
+                      v-else-if="!group.original.is_reversed && !group.original.reversal_of"
+                      class="mt-1 text-p-sm text-ink-gray-5"
+                    >
+                      {{ t('page.folio.corrected_at_till') }}
+                    </p>
                   </div>
                 </div>
 

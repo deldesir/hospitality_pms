@@ -381,6 +381,7 @@
   "page.folio.reverse_title": "Contre-passer ces frais",
   "page.folio.reverse_warning": "Une correction est une contre-passation, pas une modification. Cela impute une ligne compensatoire du même montant ; les frais d'origine restent sur le folio et sont marqués contre-passés.",
   "page.folio.reverse_confirm": "Contre-passer les frais",
+  "page.folio.corrected_at_till": "Se corrige à la caisse",
   "page.folio.reverse_payment_title": "Contre-passer ce paiement",
   "page.folio.reverse_payment_warning": "Pour un paiement enregistré par erreur, pas pour rendre de l'argent. Il reste sur le folio, marqué contre-passé avec votre motif, et ne compte plus dans le solde. Enregistrez ensuite le bon montant.",
   "page.folio.reverse_payment_confirm": "Contre-passer le paiement",

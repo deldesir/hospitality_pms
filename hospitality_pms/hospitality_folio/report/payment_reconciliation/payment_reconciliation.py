@@ -12,7 +12,8 @@ ledger entry. A line with "Posted to ERP" = No is money the property has
 already recorded as received (or refunded) that has not yet reached the
 general ledger; it is not necessarily wrong, but it is not yet in the system
 of record and should be posted or investigated before the books are closed
-for the period.
+for the period. A line with "Reversed" = Yes no longer counts on its folio, and
+one that was not posted by then never will be.
 
 Raw SQL is used here because the report joins the folio (for the mandatory
 property scope) against its child payment table, which the report builder's
@@ -61,7 +62,8 @@ def get_data(filters):
 			p.payer as payer,
 			p.is_posted_to_erp as is_posted_to_erp,
 			p.payment_entry as payment_entry,
-			p.provider_reference as provider_reference
+			p.provider_reference as provider_reference,
+			p.is_reversed as is_reversed
 		from `tabFolio Payment` p
 		inner join `tabGuest Folio` f on f.name = p.parent
 		where f.property = %(property)s
@@ -87,6 +89,7 @@ def get_data(filters):
 				"posted_to_erp": _("Yes") if row.is_posted_to_erp else _("No"),
 				"payment_entry": row.payment_entry,
 				"provider_reference": row.provider_reference,
+				"reversed": _("Yes") if row.is_reversed else _("No"),
 			}
 		)
 
@@ -156,5 +159,11 @@ def get_columns():
 			"label": _("Provider Reference"),
 			"fieldtype": "Data",
 			"width": 160,
+		},
+		{
+			"fieldname": "reversed",
+			"label": _("Reversed"),
+			"fieldtype": "Data",
+			"width": 90,
 		},
 	]

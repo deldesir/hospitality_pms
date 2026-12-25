@@ -16,22 +16,32 @@
  * a server refusal must still surface in the server's words.
  */
 import { mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { FormControl } from 'frappe-ui'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { RouterView, createMemoryHistory, createRouter } from 'vue-router'
 
+import { setLocale } from '@/utils/i18n'
+
 import { OPERATIONAL_ROUTES, flush, resetStores, stubProperty, stubSession } from '../helpers'
 
-const { detail, refund, transaction } = vi.hoisted(() => ({
+const { detail, refund, reverseCharge, reversePayment, transaction } = vi.hoisted(() => ({
   detail: { data: null, loading: false, error: null, fetch: vi.fn() },
   refund: { data: null, loading: false, error: null, submit: vi.fn() },
+  reverseCharge: { submit: vi.fn() },
+  reversePayment: { submit: vi.fn() },
   transaction: { data: null, loading: false, error: null, fetch: vi.fn() },
 }))
 
 vi.mock('@/resources/folio', async (importOriginal) => {
   const actual = await importOriginal()
 
-  return { ...actual, folioResource: () => detail }
+  return {
+    ...actual,
+    folioResource: () => detail,
+    reverseChargeResource: () => reverseCharge,
+    reversePaymentResource: () => reversePayment,
+  }
 })
 
 vi.mock('@/resources/payments', async (importOriginal) => {
@@ -45,6 +55,7 @@ vi.mock('@/resources/payments', async (importOriginal) => {
 })
 
 const { default: Folio } = await import('@/pages/Folio.vue')
+const { default: PostPaymentDialog } = await import('@/components/PostPaymentDialog.vue')
 const { default: RefundPaymentDialog } = await import('@/components/RefundPaymentDialog.vue')
 const { remainingRefundable, isRefundable } = await import('@/resources/payments')
 
@@ -139,6 +150,8 @@ beforeEach(() => {
   refund.loading = false
   refund.error = null
   refund.submit = vi.fn().mockResolvedValue({})
+  reverseCharge.submit = vi.fn().mockResolvedValue({})
+  reversePayment.submit = vi.fn().mockResolvedValue({})
 
   transaction.data = {
     name: 'HPMS-PAY-2026-00001',
@@ -294,6 +307,207 @@ describe('Refund is reachable from the Payments tab', () => {
     expect(wrapper.findComponent({ name: 'RefundPaymentDialog' }).props('transaction')).toEqual(
       transaction.data,
     )
+  })
+})
+
+describe('A payment recorded by mistake', () => {
+  // The guest owes 1 000 and paid it; 10 000 was typed as well.
+  function typedTwice(mistake = {}) {
+    const row = {
+      payment_date: '2026-08-08',
+      payment_type: 'Payment',
+      payment_method: 'Cash',
+      reference: null,
+      payer: 'Guest',
+      provider_reference: null,
+      is_reversed: false,
+      reversal_reason: null,
+      is_posted_to_erp: false,
+    }
+
+    return payload({
+      payments: [
+        { ...row, name: 'PAY-1', amount: 1000, is_posted_to_erp: true, can_be_reversed: false },
+        { ...row, name: 'PAY-2', amount: 10000, can_be_reversed: true, ...mistake },
+      ],
+    })
+  }
+
+  const buttons = (panel, text) => panel.findAll('button').filter((b) => b.text() === text)
+  const inBody = (text) =>
+    Array.from(document.body.querySelectorAll('button')).find((b) => b.textContent.trim() === text)
+
+  async function openOn(wrapper, tab) {
+    await buttons(wrapper.find(`#folio-panel-${tab}`), 'Reverse')[0].trigger('click')
+    await flush(wrapper)
+  }
+
+  async function giveReason(wrapper, reason) {
+    const field = document.body.querySelector('textarea')
+
+    field.value = reason
+    field.dispatchEvent(new Event('input'))
+    field.dispatchEvent(new Event('change'))
+    await flush(wrapper)
+  }
+
+  it('is offered for reversal only where the server says it can be', async () => {
+    detail.data = typedTwice()
+
+    const { wrapper } = await mountFolio({ tab: 'payments' })
+    const rows = wrapper.findAll('#folio-panel-payments .divide-y > div')
+
+    expect(rows.map((row) => buttons(row, 'Reverse').length)).toEqual([0, 1])
+  })
+
+  it('stays on the folio once reversed, struck through, with its reason', async () => {
+    detail.data = typedTwice({
+      is_reversed: true,
+      reversal_reason: 'Typed 10 000 instead of 1 000',
+      can_be_reversed: false,
+      reference: 'CHQ-0042',
+    })
+
+    const { wrapper } = await mountFolio({ tab: 'payments' })
+    const [paid, mistake] = wrapper.findAll('#folio-panel-payments .divide-y > div')
+
+    expect(mistake.text()).toContain('Reversed')
+    expect(mistake.text()).toContain('Typed 10 000 instead of 1 000')
+    expect(mistake.findAll('.line-through').map((el) => el.text())).toEqual([
+      'Payment · Cash',
+      expect.stringContaining('10,000'),
+    ])
+    expect(mistake.findAll('button')).toHaveLength(0)
+
+    expect(paid.text()).not.toContain('Reversed')
+    expect(paid.findAll('.line-through')).toHaveLength(0)
+  })
+
+  it('is not reversed without a reason, and is sent with it', async () => {
+    detail.data = typedTwice()
+
+    const { wrapper } = await mountFolio({ tab: 'payments' })
+    await openOn(wrapper, 'payments')
+
+    expect(document.body.textContent).toContain('Reverse this payment')
+    expect(inBody('Reverse payment').disabled).toBe(true)
+
+    await giveReason(wrapper, '   ')
+    expect(inBody('Reverse payment').disabled).toBe(true)
+
+    await giveReason(wrapper, ' Typed 10 000 instead of 1 000 ')
+    expect(inBody('Reverse payment').disabled).toBe(false)
+
+    detail.fetch.mockClear()
+    inBody('Reverse payment').click()
+    await flush(wrapper)
+
+    expect(reversePayment.submit).toHaveBeenCalledWith({
+      folio: FOLIO,
+      payment_row: 'PAY-2',
+      reason: 'Typed 10 000 instead of 1 000',
+    })
+    expect(reverseCharge.submit).not.toHaveBeenCalled()
+    expect(detail.fetch).toHaveBeenCalled()
+  })
+
+  it('leaves the reversal of a charge as it was', async () => {
+    const { wrapper } = await mountFolio({ tab: 'charges' })
+    await openOn(wrapper, 'charges')
+
+    expect(document.body.textContent).toContain('Reverse this charge')
+
+    await giveReason(wrapper, 'Wrong room')
+    inBody('Reverse charge').click()
+    await flush(wrapper)
+
+    expect(reverseCharge.submit).toHaveBeenCalledWith({
+      folio: FOLIO,
+      charge_row: 'CHG-1',
+      reason: 'Wrong room',
+    })
+    expect(reversePayment.submit).not.toHaveBeenCalled()
+  })
+})
+
+describe('Take payment dialog', () => {
+  afterEach(() => setLocale('en'))
+
+  async function openPayment(props = {}) {
+    const wrapper = mount(PostPaymentDialog, {
+      props: { modelValue: false, folio: FOLIO, ...props },
+      attachTo: document.body,
+    })
+
+    await wrapper.setProps({ modelValue: true })
+    await flush(wrapper)
+
+    return wrapper
+  }
+
+  /** The selects in the order they are shown: type, method, payer. */
+  const selects = (wrapper) =>
+    wrapper.findAllComponents(FormControl).filter((control) => control.props('type') === 'select')
+  const offered = (select, key = 'value') => select.vm.$attrs.options.map((option) => option[key])
+
+  it('offers only the types the server takes at this door', async () => {
+    const [type] = selects(await openPayment())
+
+    expect(offered(type)).toEqual(['Deposit', 'Payment'])
+  })
+
+  it('offers the methods it is given, and starts on cash', async () => {
+    const [, method] = selects(await openPayment({ paymentMethods: ['Mobile Money', 'Cash'] }))
+
+    expect(offered(method)).toEqual(['Mobile Money', 'Cash'])
+    expect(offered(method, 'label')).toEqual(['Mobile Money', 'Cash'])
+    expect(method.vm.$attrs.modelValue).toBe('Cash')
+  })
+
+  it('starts on the first method where cash is not one of them', async () => {
+    const [, method] = selects(await openPayment({ paymentMethods: ['Mobile Money', 'Cheque'] }))
+
+    expect(method.vm.$attrs.modelValue).toBe('Mobile Money')
+  })
+
+  it('falls back to the shipped methods when it is given none', async () => {
+    const shipped = [
+      'Cash',
+      'Credit Card',
+      'Debit Card',
+      'Bank Transfer',
+      'Cheque',
+      'City Ledger',
+      'Voucher',
+      'Online Gateway',
+    ]
+
+    for (const paymentMethods of [undefined, []]) {
+      const [, method] = selects(await openPayment({ paymentMethods }))
+
+      expect(offered(method)).toEqual(shipped)
+    }
+  })
+
+  it('follows a change of language while it is on the page', async () => {
+    const wrapper = await openPayment({ paymentMethods: ['Cash', 'Mobile Money'] })
+
+    setLocale('fr')
+    await flush(wrapper)
+
+    const [type, method] = selects(wrapper)
+
+    expect(offered(method, 'label')).toEqual(['Espèces', 'Mobile Money'])
+    expect(offered(method)).toEqual(['Cash', 'Mobile Money'])
+    expect(offered(type, 'label')).toEqual(['Acompte', 'Paiement'])
+  })
+
+  it('is handed the methods the folio carries', async () => {
+    detail.data = payload({ payment_methods: ['Cash', 'Mobile Money'] })
+
+    const { wrapper } = await mountFolio()
+
+    expect(wrapper.findComponent(PostPaymentDialog).props('paymentMethods')).toEqual(['Cash', 'Mobile Money'])
   })
 })
 

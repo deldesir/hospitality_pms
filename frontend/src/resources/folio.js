@@ -18,6 +18,11 @@ export function reverseChargeResource() {
   return apiResource('folio.reverse_charge')
 }
 
+/** The payment stays on the folio, marked reversed, and leaves the balance. */
+export function reversePaymentResource() {
+  return apiResource('folio.reverse_payment')
+}
+
 export function postAdjustmentResource() {
   return apiResource('folio.post_adjustment')
 }
@@ -51,8 +56,10 @@ export const CHARGE_TYPE_OPTIONS = [
   'Discount',
 ]
 
-export const PAYMENT_TYPE_OPTIONS = ['Deposit', 'Payment', 'Refund', 'Credit']
+/** Money coming in only: a refund or a credit has its own path, with a reason and a role. */
+export const PAYMENT_TYPE_OPTIONS = ['Deposit', 'Payment']
 
+/** The methods the app ships with. A site may add its own: the server sends the list in force. */
 export const PAYMENT_METHOD_OPTIONS = [
   'Cash',
   'Credit Card',

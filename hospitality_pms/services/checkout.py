@@ -284,7 +284,7 @@ def _post_to_erp(folio: str) -> dict:
 		result["invoice"] = posting_service.post_folio_invoice(folio)
 
 	for row in folio_doc.payments:
-		if not row.is_posted_to_erp:
+		if not row.is_posted_to_erp and not row.is_reversed:
 			result["payments"].append(posting_service.post_folio_payment(folio, row.name))
 
 	return result

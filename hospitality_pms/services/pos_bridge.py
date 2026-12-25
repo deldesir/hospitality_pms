@@ -263,7 +263,7 @@ def release_cancelled_invoice(invoice) -> None:
 def _folio_method(entry) -> str:
 	"""The folio payment method a Payment Entry's Mode of Payment maps onto."""
 	mode = entry.get("mode_of_payment")
-	methods = (frappe.get_meta("Folio Payment").get_field("payment_method").options or "").split("\n")
+	methods = folio_service.payment_methods()
 	if mode in methods:
 		return mode
 	for method, erp_mode in posting_service.PAYMENT_MODE_MAP.items():

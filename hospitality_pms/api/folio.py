@@ -121,11 +121,16 @@ def get_folio(folio: str) -> dict:
 				"payer": row.payer,
 				"provider_reference": row.provider_reference,
 				"is_reversed": bool(row.is_reversed),
+				"reversal_reason": row.reversal_reason,
+				# About the payment, not the caller: the role is checked when it is reversed.
+				"can_be_reversed": not row.is_reversed
+				and service.payment_reversal_refusal(doc, row) is None,
 				"is_posted_to_erp": bool(row.is_posted_to_erp),
 				**({"payment_entry": row.payment_entry} if may_read["payment_entry"] else {}),
 			}
 			for row in doc.payments
 		],
+		"payment_methods": service.payment_methods(),
 		"allowed_transitions": sorted(service.TRANSITIONS.get(doc.folio_status, set())),
 		# So a screen can tell "no invoice on this row" from "you may not be
 		# told which invoice".
@@ -221,6 +226,16 @@ def reverse_charge(folio: str, charge_row: str, reason: str) -> dict:
 	authorise_document(FOLIO_DOCTYPE, folio, "write")
 
 	service.reverse_charge(folio, charge_row, reason)
+
+	return get_folio(folio)
+
+
+@frappe.whitelist(methods=["POST"])
+def reverse_payment(folio: str, payment_row: str, reason: str) -> dict:
+	"""Reverse a payment recorded by mistake. Finance authority and a reason are enforced by the service."""
+	authorise_document(FOLIO_DOCTYPE, folio, "write")
+
+	service.reverse_payment(folio, payment_row, reason)
 
 	return get_folio(folio)
 

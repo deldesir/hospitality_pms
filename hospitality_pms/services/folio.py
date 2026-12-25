@@ -20,6 +20,7 @@ import frappe
 from frappe import _
 from frappe.utils import flt, now_datetime, nowdate
 
+from hospitality_pms.services import posting as posting_service
 from hospitality_pms.services.base import (
 	FINANCIAL_POSTING,
 	assert_transition,
@@ -263,6 +264,17 @@ def post_charge(
 	return {"row": row.name, "amount": row.amount, "total_amount": row.total_amount, "duplicate": False}
 
 
+def payment_methods() -> list[str]:
+	"""The payment methods this site accepts, in order.
+
+	From the meta, not a constant: a site adds its own with Customize Form, and what it
+	added is what `post_payment` validates against.
+	"""
+	options = frappe.get_meta("Folio Payment").get_field("payment_method").options or ""
+
+	return [method for method in options.split("\n") if method]
+
+
 def post_payment(
 	folio: str,
 	amount: float,
@@ -449,13 +461,50 @@ def reverse_charge(folio: str, charge_row: str, reason: str) -> dict:
 	return {"reversed": charge_row, "balance": doc.balance}
 
 
+def payment_reversal_refusal(doc, row) -> str | None:
+	"""Why this payment cannot be taken back on the folio, or None when it can.
+
+	One rule for the screen's button and for `reverse_payment`. A payment only the folio
+	knows of is corrected on the folio. One that is recorded elsewhere too is taken back
+	there first, or the folio would disagree with the accounts or with the provider.
+	"""
+	if flt(row.amount) < 0:
+		return _(
+			"This line is money given back to the guest and cannot be reversed. Record a new "
+			"payment instead."
+		)
+
+	if row.provider_reference or (row.idempotency_key or "").startswith("gateway"):
+		return _("This payment came through a payment provider. Refund it instead.")
+
+	# A document the accounts have since cancelled no longer holds the money, and nothing
+	# tells the folio when that happens to a payment posted from here: reversing the row is
+	# then what brings the two back together.
+	if (row.is_posted_to_erp or row.payment_entry) and (
+		not row.payment_entry
+		or posting_service._erp_document_is_live("Payment Entry", row.payment_entry)
+	):
+		return _(
+			"This payment already has its own document in the accounts. That document has to be "
+			"cancelled first, at the till if the payment was taken there."
+		)
+
+	if doc.folio_status not in POSTABLE_STATES:
+		return _("Folio {0} is {1}. Put it back under review before reversing a payment.").format(
+			doc.name, _(doc.folio_status)
+		)
+
+	return None
+
+
 def reverse_payment(folio: str, payment_row: str, reason: str, *, check_role: bool = True) -> dict:
 	"""Reverse a recorded payment: the row stays, marked reversed with the reason, and the
 	balance no longer counts it.
 
 	No compensating line, unlike a charge: `_recalculate` leaves reversed payments out,
 	so the row itself is the record. `check_role` is False only for the POS bridge, where
-	the authority is ERPNext's own cancel permission on the Payment Entry being withdrawn.
+	the authority is ERPNext's own cancel permission on the Payment Entry being withdrawn,
+	and where that document leaves the accounts in the same step.
 	"""
 	if check_role:
 		require_role(FINANCE_ROLES)
@@ -467,6 +516,10 @@ def reverse_payment(folio: str, payment_row: str, reason: str, *, check_role: bo
 		throw(_("Payment {0} does not belong to folio {1}.").format(payment_row, folio), exc=FolioError)
 	if original.is_reversed:
 		throw(_("Payment {0} has already been reversed.").format(payment_row), exc=FolioError)
+	if check_role:
+		refusal = payment_reversal_refusal(doc, original)
+		if refusal:
+			throw(refusal, exc=FolioError)
 	if doc.folio_status == CLOSED:
 		throw(_("Folio {0} is closed; its payments cannot be reversed.").format(folio), exc=FolioError)
 	original.is_reversed = 1
@@ -482,6 +535,8 @@ def reverse_payment(folio: str, payment_row: str, reason: str, *, check_role: bo
 		reason=reason.strip(),
 		details={"payment_row": payment_row, "payment_entry": original.payment_entry},
 	)
+	if not original.is_posted_to_erp:
+		posting_service.drop_payment_posting(payment_row, reason.strip())
 	return {"reversed": payment_row, "balance": doc.balance}
 
 

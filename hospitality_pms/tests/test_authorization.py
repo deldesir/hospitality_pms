@@ -167,6 +167,22 @@ class TestCrossPropertyAuthorization(IntegrationTestCase):
 		frappe.db.rollback()
 		self.assertEqual(self._b_payments(), 0, msg="a cross-property payment was recorded")
 
+	def test_payment_reversal_refuses_other_property(self):
+		"""The caller holds the finance role, so only the property can be what refuses."""
+		from hospitality_pms.services import folio as folio_service
+
+		frappe.set_user("Administrator")
+		row = folio_service.post_payment(self.folio_b, 50, "Cash", idempotency_key="auth:b:payment")["row"]
+		frappe.set_user(self.agent)
+
+		with self.assertRaises(REFUSALS):
+			folio_api.reverse_payment(folio=self.folio_b, payment_row=row, reason="cross property")
+
+		self.assertFalse(
+			frappe.db.get_value("Folio Payment", row, "is_reversed"),
+			msg="the reversal reached the other property's folio before the refusal",
+		)
+
 	def test_folio_charge_still_works_for_own_property(self):
 		result = folio_api.post_charge(
 			folio=self.folio_a,

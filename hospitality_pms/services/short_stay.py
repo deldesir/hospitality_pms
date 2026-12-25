@@ -21,6 +21,10 @@ The model here keeps the night engine untouched and adds a second currency of in
   An overnight guest arriving that day holds a room from the property's check-in time; one
   departing that day holds it until check-out time. Symmetrically, a short stay whose hours
   run past check-in time holds a room against overnight arrivals on its date.
+* An hourly stay may **end after midnight**. It keeps the arrival date on both ends, its charge
+  and its business date with it, and its departure time is then a clock time at or before the
+  arrival's; `span` is the one place that reads the pair as minutes, past 24:00 for the next
+  day. Its last hours hold the room on the next date too, so both dates are counted.
 * **Assignment** applies the same rules to specific rooms, so a desk is never offered a room
   the engine would refuse.
 
@@ -52,6 +56,7 @@ DAY_USE = "Day Use"
 HOURLY = "Hourly"
 SHORT_KINDS = (DAY_USE, HOURLY)
 RATE_PLAN_DOCTYPE = "Rate Plan"
+DAY = 24 * 60
 DEFAULT_CHECK_IN = 14 * 60
 DEFAULT_CHECK_OUT = 12 * 60
 
@@ -71,7 +76,32 @@ def minutes(value) -> int | None:
 
 
 def as_time(total_minutes: int) -> str:
+	"""A clock time; minutes past midnight are the next day's."""
+	total_minutes %= DAY
 	return f"{total_minutes // 60:02d}:{total_minutes % 60:02d}:00"
+
+
+def clock(value) -> str:
+	"""A Time value as HH:MM, blank when there is none."""
+	return "" if minutes(value) is None else as_time(minutes(value))[:5]
+
+
+def span(arrival_time, departure_time) -> tuple[int, int]:
+	"""The hours of a short line in minutes of its arrival date.
+
+	A departure at or before the arrival is on the next day, so its minutes are past 24:00.
+	Hours left blank read as the whole day.
+	"""
+	start = minutes(arrival_time) or 0
+	end = minutes(departure_time)
+	if end is None:
+		return start, DAY
+	return start, end if end > start else end + DAY
+
+
+def ends_next_day(line) -> bool:
+	"""Whether a line's or stay's hours run past midnight."""
+	return line.get("stay_kind") == HOURLY and span(line.get("arrival_time"), line.get("departure_time"))[1] > DAY
 
 
 def plan_kind(rate_plan: str | None) -> str:
@@ -123,7 +153,8 @@ def window_for(rate_plan: str, *, arrival_time=None, departure_time=None, blocks
 	"""The hours a short stay on this plan holds a room, in minutes of the day.
 
 	Day use: the plan's hours, narrowed by what the booking says. Hourly: from the arrival
-	time, `blocks` blocks of the plan's block hours, unless a departure time is given.
+	time, `blocks` blocks of the plan's block hours, unless a departure time is given; the
+	end is past 24:00 when the blocks run into the next day.
 	"""
 	plan = frappe.db.get_value(
 		RATE_PLAN_DOCTYPE, rate_plan, ["stay_kind", "block_hours", "day_use_from", "day_use_until"], as_dict=True
@@ -134,8 +165,8 @@ def window_for(rate_plan: str, *, arrival_time=None, departure_time=None, blocks
 			exc=HospitalityPMSError,
 		)
 	if plan.stay_kind == DAY_USE:
-		start = minutes(arrival_time) if arrival_time else minutes(plan.day_use_from)
-		end = minutes(departure_time) if departure_time else minutes(plan.day_use_until)
+		start = minutes(plan.day_use_from) if minutes(arrival_time) is None else minutes(arrival_time)
+		end = minutes(plan.day_use_until) if minutes(departure_time) is None else minutes(departure_time)
 		if start is None or end is None:
 			throw(
 				_("Day-use plan {0} has no hours: set Day Use From and Until on the plan, or give the booking its times.").format(rate_plan),
@@ -148,11 +179,14 @@ def window_for(rate_plan: str, *, arrival_time=None, departure_time=None, blocks
 		hours = cint(plan.block_hours)
 		if hours <= 0:
 			throw(_("Hourly plan {0} has no block length (Block Hours).").format(rate_plan), exc=HospitalityPMSError)
-		end = minutes(departure_time) if departure_time else start + hours * 60 * max(cint(blocks), 1)
+		sold = start + hours * 60 * max(cint(blocks), 1)
+		if sold - start >= DAY:
+			throw(_("An hourly stay is shorter than a day: sell nights instead."), exc=HospitalityPMSError)
+		end = sold if minutes(departure_time) is None else minutes(departure_time)
+		if end <= start and end + DAY == sold:      # the next day, when it is the end of the blocks sold
+			end = sold
 	if end <= start:
 		throw(_("The departure time must be after the arrival time on the same day."), exc=HospitalityPMSError)
-	if end > 24 * 60:
-		throw(_("A short stay ends on its own day; these hours run past midnight."), exc=HospitalityPMSError)
 	return start, end
 
 
@@ -188,6 +222,8 @@ def check_short_availability(
 ) -> dict:
 	"""Raise unless `rooms` of `room_type` are free on `date` between the two times.
 
+	`end` past 24:00 is on the next date, which is then counted as well.
+
 	Same contract as `availability.check_availability`: a caller about to commit inventory
 	holds the room-type lock and passes `current=True`.
 	"""
@@ -195,10 +231,13 @@ def check_short_availability(
 	rooms = max(int(rooms or 1), 1)
 	check_in, check_out = house_hours(property_name)
 	physical = [room for room in _physical_rooms(property_name, room_type) if _is_sellable(room)]
-	blocks = _blocks(property_name, date, date + dt.timedelta(days=1), room_type)
-	rooms_blocked, quantity_blocked = _blocked_by_night(blocks, [date], {room["name"]: room for room in physical})
-	sellable = len([room for room in physical if room["name"] not in rooms_blocked.get(date, set())])
-	sellable -= quantity_blocked.get(date, {}).get(room_type, 0)
+	next_date = date + dt.timedelta(days=1)
+	dates = [date, next_date] if end > DAY else [date]
+	blocks = _blocks(property_name, date, dates[-1] + dt.timedelta(days=1), room_type)
+	rooms_blocked, quantity_blocked = _blocked_by_night(blocks, dates, {room["name"]: room for room in physical})
+	closed = set().union(*(rooms_blocked.get(day, set()) for day in dates))
+	sellable = len([room for room in physical if room["name"] not in closed])
+	sellable -= max(quantity_blocked.get(day, {}).get(room_type, 0) for day in dates)
 
 	taken = 0
 	for row in _overnight_lines_touching(property_name, date, room_type, exclude_reservation, exclude_line, current):
@@ -210,9 +249,12 @@ def check_short_availability(
 			taken += count
 		elif departure == date and start < check_out:        # leaving today, still in until check-out
 			taken += count
-	for row in short_lines_on(property_name, date, room_type, exclude_reservation=exclude_reservation, exclude_line=exclude_line, current=current):
-		if overlaps(start, end, minutes(row.arrival_time) or 0, minutes(row.departure_time) or 0):
-			taken += max(int(row.rooms or 1), 1)
+	if end - DAY > check_in:                                     # still in when the next day's guests arrive
+		for row in _overnight_lines_touching(property_name, next_date, room_type, exclude_reservation, exclude_line, current):
+			if getdate(row.arrival_date) == next_date:
+				taken += max(int(row.rooms or 1), 1)
+	for row in _short_rivals(property_name, date, start, end, room_type, exclude_reservation=exclude_reservation, exclude_line=exclude_line, current=current):
+		taken += max(int(row.rooms or 1), 1)
 	available = sellable - taken
 	if available < rooms:
 		throw(
@@ -222,6 +264,20 @@ def check_short_availability(
 			exc=AvailabilityError,
 		)
 	return {"room_type": room_type, "rooms": rooms, "min_available": available, "overbooking_limit": 0}
+
+
+def _short_rivals(property_name, date, start: int, end: int, room_type=None, **kwargs) -> list:
+	"""Holding short lines whose hours overlap these, on `date` and, past 24:00, on the next."""
+	rivals = {
+		row.name: row
+		for row in short_lines_on(property_name, date, room_type, **kwargs)
+		if overlaps(start, end, row.start, row.end)
+	}
+	if end > DAY:
+		for row in short_lines_on(property_name, getdate(date) + dt.timedelta(days=1), room_type, **kwargs):
+			if overlaps(start - DAY, end - DAY, row.start, row.end):
+				rivals.setdefault(row.name, row)
+	return list(rivals.values())
 
 
 def _overnight_lines_touching(property_name, date, room_type, exclude_reservation, exclude_line, current) -> list:
@@ -264,7 +320,7 @@ def clashing_rooms(
 	* a short stay on D clashes with a room held overnight through D (unless the holder
 	  arrives on D and the short stay ends before check-in time), with a room whose guest
 	  departs on D while the short stay starts before check-out time, and with another short
-	  stay on D whose hours overlap;
+	  stay whose hours overlap, those after midnight included;
 	* an overnight stay clashes with a short stay on any of its nights' dates, except one on
 	  its arrival date that ends before check-in time.
 	"""
@@ -272,7 +328,7 @@ def clashing_rooms(
 	check_in, check_out = house_hours(property_name)
 	rivals: set[str] = set()
 	if arrival == departure:
-		start, end = minutes(arrival_time) or 0, minutes(departure_time) or 24 * 60
+		start, end = span(arrival_time, departure_time)
 		for row in _overnight_lines_touching(property_name, arrival, None, None, exclude_line, current):
 			if not row.assigned_room:
 				continue
@@ -281,15 +337,20 @@ def clashing_rooms(
 				rivals.add(row.assigned_room)
 			elif d == arrival and start < check_out:
 				rivals.add(row.assigned_room)
-		for row in short_lines_on(property_name, arrival, None, exclude_line=exclude_line, current=current):
-			if row.assigned_room and overlaps(start, end, minutes(row.arrival_time) or 0, minutes(row.departure_time) or 0):
+		if end - DAY > check_in:
+			next_date = arrival + dt.timedelta(days=1)
+			for row in _overnight_lines_touching(property_name, next_date, None, None, exclude_line, current):
+				if row.assigned_room and getdate(row.arrival_date) == next_date:
+					rivals.add(row.assigned_room)
+		for row in _short_rivals(property_name, arrival, start, end, exclude_line=exclude_line, current=current):
+			if row.assigned_room:
 				rivals.add(row.assigned_room)
 		return rivals
 	for night in stay_nights(arrival, departure):
 		for row in short_lines_on(property_name, night, None, exclude_line=exclude_line, current=current):
 			if not row.assigned_room:
 				continue
-			if getdate(night) == arrival and (minutes(row.departure_time) or 24 * 60) <= check_in:
+			if getdate(night) == arrival and row.end <= check_in:
 				continue
 			rivals.add(row.assigned_room)
 	return rivals
@@ -371,5 +432,6 @@ def short_breakdown(
 		"stay_kind": plan.stay_kind,
 		"arrival_time": as_time(start),
 		"departure_time": as_time(end),
+		"ends_next_day": 1 if end > DAY else 0,
 		"blocks": units,
 	}

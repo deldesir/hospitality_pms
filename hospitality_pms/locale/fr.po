@@ -514,8 +514,8 @@ msgid "A shift cannot start and end at the same time."
 msgstr "Un poste ne peut pas commencer et finir à la même heure."
 
 #: hospitality_pms/services/short_stay.py:155
-msgid "A short stay ends on its own day; these hours run past midnight."
-msgstr "Un séjour court se termine le jour même ; ces heures dépassent minuit."
+msgid "An hourly stay is shorter than a day: sell nights instead."
+msgstr "Un séjour à l'heure dure moins d'une journée : vendez plutôt des nuitées."
 
 #. Description of a DocType
 #: hospitality_pms/hospitality_rooms/doctype/hotel_room/hotel_room.json:7

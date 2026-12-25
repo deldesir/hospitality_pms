@@ -205,10 +205,10 @@ def sync_room_lines(doc):
 		line.arrival_date = line.arrival_date or doc.arrival_date
 		line.departure_date = line.departure_date or doc.departure_date
 		line.nights = len(stay_nights(line.arrival_date, line.departure_date))
-		if not line.get("arrival_time") and doc.get("arrival_time"):
-			line.arrival_time = doc.arrival_time
-		if not line.get("departure_time") and doc.get("departure_time"):
-			line.departure_time = doc.departure_time
+		for field in ("arrival_time", "departure_time"):
+			# midnight is read from the database as an empty duration, and is an hour like any other
+			if line.get(field) in (None, "") and doc.get(field) not in (None, ""):
+				line.set(field, doc.get(field))
 		line.rooms = max(int(line.rooms or 1), 1)
 
 

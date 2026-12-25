@@ -132,15 +132,22 @@ def short_lines_on(
 	exclude_line: str | None = None,
 	current: bool = False,
 ) -> list:
-	"""Holding same-day reservation lines on `date`: the day-use and hourly stays."""
+	"""Holding day-use and hourly lines whose hours touch `date`.
+
+	Each row carries `start` and `end`, its hours in minutes of `date`. A stay that began the
+	day before and ends after midnight is there too, with a `start` below zero.
+	"""
+	from hospitality_pms.services.short_stay import DAY, span
+
 	if not frappe.db.table_exists(RESERVATION_ROOM_DOCTYPE) or not frappe.db.has_column(RESERVATION_ROOM_DOCTYPE, "arrival_time"):
 		return []
 	date = getdate(date)
+	yesterday = date - timedelta(days=1)
 	filters = {
 		"property": property_name,
 		"reservation_status": ("in", HOLDING_RESERVATION_STATES),
-		"arrival_date": date,
-		"departure_date": date,
+		"arrival_date": ("in", (yesterday, date)),
+		"departure_date": ("in", (yesterday, date)),
 	}
 	if room_type:
 		filters["room_type"] = room_type
@@ -148,10 +155,21 @@ def short_lines_on(
 		filters["parent"] = ("!=", exclude_reservation)
 	if exclude_line:
 		filters["name"] = ("!=", exclude_line)
-	fields = ["name", "parent", "room_type", "rooms", "arrival_time", "departure_time", "assigned_room"]
+	fields = ["name", "parent", "room_type", "rooms", "arrival_date", "departure_date", "arrival_time", "departure_time", "assigned_room"]
 	if current:
-		return frappe.db.get_values(RESERVATION_ROOM_DOCTYPE, filters, fields, as_dict=True, order_by=None, for_update=True) or []
-	return frappe.get_all(RESERVATION_ROOM_DOCTYPE, filters=filters, fields=fields, limit_page_length=0)
+		rows = frappe.db.get_values(RESERVATION_ROOM_DOCTYPE, filters, fields, as_dict=True, order_by=None, for_update=True) or []
+	else:
+		rows = frappe.get_all(RESERVATION_ROOM_DOCTYPE, filters=filters, fields=fields, limit_page_length=0)
+
+	touching = []
+	for row in rows:
+		if getdate(row.arrival_date) != getdate(row.departure_date):
+			continue                                              # a night between the two dates
+		shift = 0 if getdate(row.arrival_date) == date else DAY
+		row.start, row.end = (edge - shift for edge in span(row.arrival_time, row.departure_time))
+		if row.end > 0:
+			touching.append(row)
+	return touching
 
 
 def _minutes(value) -> int | None:
@@ -174,7 +192,7 @@ def _short_held_by_night(property_name: str, nights: list, room_type, exclude_re
 	check_in = _minutes(get_property(property_name).check_in_time) or 14 * 60
 	for night in nights:
 		for row in short_lines_on(property_name, night, room_type, exclude_reservation=exclude_reservation, current=current):
-			if (_minutes(row.departure_time) or 24 * 60) > check_in:
+			if row.end > check_in:
 				held[night][row.room_type] += int(row.rooms or 1)
 	return held
 
@@ -598,16 +616,17 @@ def check_demand(
 	limit_key = "available_with_overbooking" if allow_overbooking else "available"
 	checks = []
 	if short_lines:
-		from hospitality_pms.services.short_stay import check_short_availability, minutes
+		from hospitality_pms.services.short_stay import check_short_availability, span
 
 		for line in short_lines:
+			start, end = span(line.arrival_time, line.departure_time)
 			checks.append(
 				check_short_availability(
 					property_name,
 					line.room_type,
 					line.arrival_date,
-					minutes(line.arrival_time) or 0,
-					minutes(line.departure_time) or 24 * 60,
+					start,
+					end,
 					line.rooms,
 					exclude_reservation=exclude_reservation,
 					exclude_line=line.name,

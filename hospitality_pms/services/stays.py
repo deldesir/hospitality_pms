@@ -286,7 +286,7 @@ def check_in(
 			folio,
 			short_stay.charge_type_for(kind),
 			_("{0}: room {1} on {2}, {3} to {4}").format(
-				_(kind), room, line.arrival_date, str(line.arrival_time or "")[:5], str(line.departure_time or "")[:5]
+				_(kind), room, line.arrival_date, *(short_stay.clock(line.get(field)) for field in ("arrival_time", "departure_time"))
 			),
 			flt(line.room_rate),
 			idempotency_key=f"short-stay:{stay.name}",
@@ -563,6 +563,8 @@ def change_room(
 		interval_end,
 		exclude_line=line_name,
 		remedy=_("Choose another room, or move the booking that already holds this one."),
+		arrival_time=doc.get("arrival_time"),
+		departure_time=doc.get("departure_time"),
 	)
 
 	# And the destination must not have a guest in it right now

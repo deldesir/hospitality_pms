@@ -118,7 +118,7 @@
                 :label="t('page.reservation_new.blocks', { hours: selectedPlan?.block_hours })"
               />
               <p v-if="quote.data?.departure_time" class="self-end text-p-sm text-ink-gray-6">
-                {{ t('page.reservation_new.until', { time: hhmm(quote.data.departure_time) }) }}
+                {{ t(quote.data.ends_next_day ? 'page.reservation_new.until_next_day' : 'page.reservation_new.until', { time: hhmm(quote.data.departure_time) }) }}
               </p>
             </div>
           </div>

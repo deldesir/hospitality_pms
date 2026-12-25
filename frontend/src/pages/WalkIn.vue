@@ -305,7 +305,7 @@
                     :label="t('page.walk_in.blocks', { hours: selectedPlan?.block_hours })"
                   />
                   <p v-if="quote.data?.departure_time" class="self-end text-p-sm text-ink-gray-6">
-                    {{ t('page.walk_in.until', { time: hhmm(quote.data.departure_time) }) }}
+                    {{ t(quote.data.ends_next_day ? 'page.walk_in.until_next_day' : 'page.walk_in.until', { time: hhmm(quote.data.departure_time) }) }}
                   </p>
                 </div>
               </div>
@@ -357,7 +357,9 @@
                   <dt class="text-ink-gray-5">{{ t('page.walk_in.departure') }}</dt>
                   <dd class="text-end text-ink-gray-8">
                     {{ formatDate(shortKind ? businessDate : draft.departure_date) }}
-                    <template v-if="shortKind && quote.data?.departure_time">{{ hhmm(quote.data.departure_time) }}</template>
+                    <template v-if="shortKind && quote.data?.departure_time">
+                      {{ t(quote.data.ends_next_day ? 'page.walk_in.until_next_day' : 'page.walk_in.until', { time: hhmm(quote.data.departure_time) }) }}
+                    </template>
                   </dd>
                 </div>
                 <div class="flex justify-between gap-3">

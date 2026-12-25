@@ -6,7 +6,8 @@ overnight guests fill the type through those hours and allowed when the hours fi
 them; hourly stays share one room when their hours do not overlap; the charge is posted at
 check-in and never by the night audit; room assignment obeys the same hours; a walk-in can
 be a day use; a day use is settled at checkout like a night. The line carries its kind from
-its plan, a short plan never sells nights, and a short stay cannot be extended into a night.
+its plan, a short plan never sells nights, and a short stay cannot be extended into a night. An hourly
+stay may end after midnight: it holds the room until then, and its charge stays on its arrival.
 """
 
 import frappe
@@ -15,6 +16,7 @@ from frappe.utils import add_days, flt, getdate
 
 from hospitality_pms.services import checkout as checkout_service
 from hospitality_pms.services import folio as folio_service
+from hospitality_pms.services import night_audit as night_audit_service
 from hospitality_pms.services import reservations as reservation_service
 from hospitality_pms.services import short_stay
 from hospitality_pms.services import stays as stay_service
@@ -22,6 +24,7 @@ from hospitality_pms.services import walk_in as walk_in_service
 from hospitality_pms.services.availability import get_availability
 from hospitality_pms.services.exceptions import AvailabilityError, HospitalityPMSError, InvalidStateTransitionError
 from hospitality_pms.services.rates import get_rate_breakdown
+from hospitality_pms.tests.night_audit_world import NightAuditWorld
 from hospitality_pms.tests.posting_world import PostingWorld
 
 
@@ -203,6 +206,121 @@ class TestShortStays(IntegrationTestCase):
 			reservation_service.assign_room(night, self.line_of(night)["name"], room)                   # 12-15 runs past 14:00
 		frappe.db.rollback()
 
+	# -- hours past midnight -----------------------------------------------------
+
+	def late(self, day, **kwargs):
+		"""A confirmed three-hour stay on the single room, from 23:00 to 02:00 the next day."""
+		return self.confirmed(self.single, self.hourly_single, arrival=day, arrival_time="23:00:00", **kwargs)
+
+	def refused(self, room_type, rate_plan, **kwargs):
+		with self.assertRaises(AvailabilityError):
+			self.confirmed(room_type, rate_plan, **kwargs)
+		frappe.db.rollback()
+
+	def test_blocks_that_run_past_midnight_are_priced_and_dated_on_the_arrival(self):
+		q = get_rate_breakdown(self.prop, self.single, self.today, self.today, rate_plan=self.hourly_single, arrival_time="23:00:00")
+		self.assertEqual((q["arrival_time"], q["departure_time"], q["ends_next_day"]), ("23:00:00", "02:00:00", 1))
+		self.assertAlmostEqual(q["total_amount"], 25.0)
+		self.assertEqual([line["rate_date"] for line in q["lines"]], [str(self.today)])
+		q = get_rate_breakdown(self.prop, self.single, self.today, self.today, rate_plan=self.hourly_single, arrival_time="21:00:00")
+		self.assertEqual((q["departure_time"], q["ends_next_day"]), ("00:00:00", 0))
+
+	def test_an_hourly_stay_is_shorter_than_a_day(self):
+		with self.assertRaises(HospitalityPMSError):
+			get_rate_breakdown(self.prop, self.single, self.today, self.today, rate_plan=self.hourly_single, arrival_time="10:00:00", blocks=8)
+
+	def test_a_departure_before_the_arrival_must_be_the_end_of_the_blocks(self):
+		with self.assertRaises(HospitalityPMSError):
+			get_rate_breakdown(
+				self.prop, self.single, self.today, self.today, rate_plan=self.hourly_single, arrival_time="14:00:00", departure_time="12:00:00"
+			)
+
+	def test_the_line_keeps_its_dates_and_survives_a_second_save(self):
+		name = self.late(add_days(self.today, 70))
+		doc = frappe.get_doc("Reservation", name)
+		doc.save(ignore_permissions=True)
+		line = self.line_of(name)
+		self.assertEqual((str(line["arrival_time"]), str(line["departure_time"])), ("23:00:00", "2:00:00"))
+		self.assertEqual((line["nights"], line["stay_kind"]), (0, "Hourly"))
+		self.assertEqual(getdate(doc.departure_date), add_days(self.today, 70))
+
+	def test_a_room_that_ends_at_midnight_keeps_its_own_hours(self):
+		"""Two rooms on one booking, 09:00 to 12:00 and 21:00 to 00:00, saved again after a reload."""
+		day = add_days(self.today, 75)
+		name = self.reserve(self.single, self.hourly_single, arrival=day, arrival_time="09:00:00")
+		doc = frappe.get_doc("Reservation", name)
+		second = frappe.copy_doc(doc.rooms[0]).as_dict()
+		doc.append("rooms", {**second, "name": None, "idx": None, "arrival_time": "21:00:00", "departure_time": None})
+		doc.save(ignore_permissions=True)
+		frappe.get_doc("Reservation", name).save(ignore_permissions=True)
+		lines = frappe.get_all("Reservation Room", filters={"parent": name}, fields=["arrival_time", "departure_time"], order_by="idx")
+		self.assertEqual([(str(line.arrival_time), str(line.departure_time)) for line in lines], [("9:00:00", "12:00:00"), ("21:00:00", "0:00:00")])
+		frappe.db.rollback()
+
+	def test_the_room_is_held_until_the_hours_end_the_next_day(self):
+		day = add_days(self.today, 80)
+		self.late(day)
+		after = add_days(day, 1)
+		self.refused(self.single, self.hourly_single, arrival=after, arrival_time="00:00:00")   # 00-03, still in until 02
+		self.confirmed(self.single, self.hourly_single, arrival=after, arrival_time="02:00:00")   # starts as it ends
+
+	def test_an_early_stay_of_the_next_day_refuses_the_late_one(self):
+		day = add_days(self.today, 90)
+		self.confirmed(self.single, self.hourly_single, arrival=add_days(day, 1), arrival_time="01:00:00")   # 01-04
+		self.refused(self.single, self.hourly_single, arrival=day, arrival_time="23:00:00")
+		self.confirmed(self.single, self.hourly_single, arrival=day, arrival_time="22:00:00")   # 22-01
+
+	def test_a_late_stay_holds_its_own_night_and_not_the_next(self):
+		day = add_days(self.today, 100)
+		before = self.available_night(self.single, day), self.available_night(self.single, add_days(day, 1))
+		self.late(day)
+		self.assertEqual((self.available_night(self.single, day), self.available_night(self.single, add_days(day, 1))), (before[0] - 1, before[1]))
+		self.refused(self.single, self.night_single, arrival=day, departure=add_days(day, 1))
+		self.confirmed(self.single, self.night_single, arrival=add_days(day, 1), departure=add_days(day, 2))
+
+	def test_a_night_guest_refuses_the_late_stay(self):
+		day = add_days(self.today, 110)
+		self.confirmed(self.single, self.night_single, arrival=day, departure=add_days(day, 1))
+		self.refused(self.single, self.hourly_single, arrival=day, arrival_time="23:00:00")
+		self.late(add_days(day, 1))                                                             # the evening they left
+
+	def test_hours_that_reach_the_next_check_in_count_the_next_arrivals(self):
+		day = add_days(self.today, 120)
+		self.confirmed(self.single, self.night_single, arrival=add_days(day, 1), departure=add_days(day, 2))
+		self.refused(self.single, self.hourly_single, arrival=day, arrival_time="20:00:00", blocks=7)   # 20:00 to 17:00
+		self.confirmed(self.single, self.hourly_single, arrival=day, arrival_time="20:00:00", blocks=6)   # done at 14:00, check-in
+
+	def test_a_room_closed_the_next_day_refuses_the_late_stay(self):
+		day = add_days(self.today, 130)
+		block = frappe.get_doc(
+			{
+				"doctype": "Room Block",
+				"property": self.prop,
+				"room": self.single_rooms[0],
+				"block_type": "Maintenance",
+				"from_date": add_days(day, 1),
+				"to_date": add_days(day, 1),
+				"reason": "Paint",
+			}
+		).insert(ignore_permissions=True)
+		block.submit()
+		self.world.fixtures.track("Room Block", block.name)
+		self.refused(self.single, self.hourly_single, arrival=day, arrival_time="23:00:00")
+		self.confirmed(self.single, self.hourly_single, arrival=day, arrival_time="21:00:00")   # out by midnight
+
+	def test_room_assignment_obeys_the_hours_after_midnight(self):
+		day = add_days(self.today, 140)
+		room = self.single_rooms[0]
+		late = self.late(day)
+		reservation_service.assign_room(late, self.line_of(late)["name"], room)
+		frappe.db.commit()
+		early = self.reserve(self.single, self.hourly_single, arrival=add_days(day, 1), arrival_time="01:00:00")
+		with self.assertRaises(HospitalityPMSError):
+			reservation_service.assign_room(early, self.line_of(early)["name"], room)
+		frappe.db.rollback()
+		morning = self.confirmed(self.single, self.hourly_single, arrival=add_days(day, 1), arrival_time="09:00:00")
+		reservation_service.assign_room(morning, self.line_of(morning)["name"], room)
+
 	# -- the stay ----------------------------------------------------------------
 
 	def test_check_in_charges_the_day_and_the_audit_leaves_it_alone(self):
@@ -261,3 +379,73 @@ class TestShortStays(IntegrationTestCase):
 		self.assertEqual(stay.stay_kind, "Day Use")
 		self.assertEqual((str(stay.arrival_time)[:5], str(stay.departure_time)[:5]), ("10:00", "16:00"))
 		self.assertEqual(frappe.db.count("Folio Charge", {"parent": stay.folio, "charge_type": "Day Use"}), 1)
+
+
+class TestAStayPastMidnightAndTheNightAudit(IntegrationTestCase):
+	"""One stay from 23:00 to 01:00, with the business date closed while the guest is in the room."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.world = NightAuditWorld("LATE", "LT")
+		cls.world.fixtures.rate_plan(cls.world.property, cls.world.room_type, base_rate=40, code="LH", stay_kind="Hourly", block_hours=2)
+		cls.hourly = frappe.get_all("Rate Plan", filters={"property": cls.world.property, "stay_kind": "Hourly"}, pluck="name")[0]
+		profile = frappe.get_doc("Posting Profile", cls.world.profile)
+		if not any(row.charge_type == "Hourly" for row in profile.charge_items):
+			profile.append("charge_items", {"charge_type": "Hourly", "item": cls.world.room_item, "is_active": 1})
+			profile.save(ignore_permissions=True)
+		frappe.db.commit()
+
+	@classmethod
+	def tearDownClass(cls):
+		cls.world.teardown()
+		frappe.db.commit()
+		super().tearDownClass()
+
+	def walk_in(self, room, arrival_time):
+		result = walk_in_service.create_walk_in(
+			property_name=self.world.property,
+			guest=self.world.fixtures.guest(f"Late{room[-3:]}"),
+			departure_date=self.world.business_date,
+			room_type=self.world.room_type,
+			room=room,
+			rate_plan=self.hourly,
+			arrival_time=arrival_time,
+		)
+		frappe.db.commit()
+		return frappe.get_doc("Stay", result["stay"])
+
+	def late_departures(self, audit):
+		return frappe.get_all(
+			"Night Audit Exception", filters={"parent": audit, "exception_type": "Unsettled Departure"}, pluck="reference_name"
+		)
+
+	def test_the_day_closes_around_it(self):
+		sold_on = self.world.business_date
+		late = self.walk_in(self.world.rooms[0], "23:00:00")
+		forgotten = self.walk_in(self.world.rooms[1], "09:00:00")          # its hours ended at 11:00
+		self.assertEqual((str(late.arrival_time)[:5], str(late.departure_time)[:4]), ("23:00", "1:00"))
+
+		first = night_audit_service.run_full_audit(self.world.property)["audit"]
+		self.assertEqual(self.late_departures(first), [forgotten.name])
+		self.charged_once(late, sold_on)
+
+		self.world.set_business_date(add_days(sold_on, 1))
+		self.charged_once(late, sold_on)
+		self.assertNotIn(late.name, [s["name"] for s in stay_service.get_stays_for_room_charge(self.world.property, add_days(sold_on, 1))])
+		second = night_audit_service.start(self.world.property)
+		night_audit_service.review(second)
+		self.assertIn(late.name, self.late_departures(second))             # by now it is late
+
+		folio_service.post_payment(late.folio, 40, "Cash", idempotency_key=f"test:pay:{late.name}")
+		frappe.db.commit()
+		checkout_service.check_out(late.name)
+		frappe.db.commit()
+		self.assertEqual(frappe.db.get_value("Stay", late.name, "stay_status"), "Checked Out")
+		self.assertAlmostEqual(flt(frappe.db.get_value("Guest Folio", late.folio, "balance")), 0.0)
+		self.charged_once(late, sold_on)
+
+	def charged_once(self, stay, sold_on):
+		charges = frappe.get_all("Folio Charge", filters={"parent": stay.folio}, fields=["charge_type", "amount", "business_date", "description"])
+		self.assertIn("23:00 to 01:00", charges[0].description)
+		self.assertEqual([(c.charge_type, flt(c.amount), getdate(c.business_date)) for c in charges], [("Hourly", 40.0, sold_on)])

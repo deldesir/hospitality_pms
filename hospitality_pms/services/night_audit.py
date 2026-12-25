@@ -24,6 +24,7 @@ from hospitality_pms.services import folio as folio_service
 from hospitality_pms.services import posting as posting_service
 from hospitality_pms.services import reservations as reservation_service
 from hospitality_pms.services import rooms as room_service
+from hospitality_pms.services import short_stay
 from hospitality_pms.services import stays as stay_service
 from hospitality_pms.services import durability
 from hospitality_pms.services.base import (
@@ -210,9 +211,11 @@ def review(audit: str) -> dict:
 			"stay_status": ("in", (stay_service.IN_HOUSE, stay_service.DUE_OUT)),
 			"departure_date": ("<=", business_date),
 		},
-		fields=["name", "guest_name", "room", "departure_date"],
+		fields=["name", "guest_name", "room", "departure_date", "stay_kind", "arrival_time", "departure_time"],
 	)
 	for row in overdue:
+		if getdate(row["departure_date"]) == business_date and short_stay.ends_next_day(row):
+			continue      # an hourly stay sold past midnight is not late yet
 		doc.append(
 			"audit_exceptions",
 			{

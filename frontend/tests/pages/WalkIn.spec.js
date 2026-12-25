@@ -96,4 +96,20 @@ describe('a stay sold by the block of hours', () => {
       expect.objectContaining({ room: 'ROOM-101', departure_date: BUSINESS_DATE, arrival_time: '15:05', blocks: 1 }),
     )
   })
+
+  it('says when the hours end the next day', async () => {
+    res.quote = resource({ lines: [], total_amount: 1000, currency: 'HTG', departure_time: '01:00:00', ends_next_day: 1 })
+    const wrapper = await mountOperational(WalkIn)
+    await flush()
+    await wrapper.findAll('button').find((b) => b.text().includes('Standard')).trigger('click')
+    await flush()
+    field(wrapper, 'Select a room').vm.$emit('update:modelValue', 'ROOM-101')
+    field(wrapper, 'Rate plan').vm.$emit('update:modelValue', 'BLOCK')
+    await flush()
+    expect(wrapper.text()).toContain('until 01:00 the next day')
+
+    await wrapper.findAll('button').find((b) => b.text() === 'Next').trigger('click')
+    await flush()
+    expect(wrapper.text()).toContain('until 01:00 the next day')
+  })
 })

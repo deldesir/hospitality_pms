@@ -1299,9 +1299,11 @@
   "page.reservation_new.departure_time": "حتى (الوقت)",
   "page.reservation_new.blocks": "فترات من {hours} س",
   "page.reservation_new.until": "حتى {time}",
+  "page.reservation_new.until_next_day": "حتى {time} من اليوم التالي",
   "page.walk_in.short_stay_note": "{kind}: إقامة في اليوم نفسه. المغادرة اليوم؛ حدّد الساعات.",
   "page.walk_in.arrival_time": "من (الوقت)",
   "page.walk_in.departure_time": "حتى (الوقت)",
   "page.walk_in.blocks": "فترات من {hours} س",
-  "page.walk_in.until": "حتى {time}"
+  "page.walk_in.until": "حتى {time}",
+  "page.walk_in.until_next_day": "حتى {time} من اليوم التالي"
 }

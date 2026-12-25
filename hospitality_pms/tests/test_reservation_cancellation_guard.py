@@ -351,6 +351,25 @@ class TestNightAuditNoShowSweep(GuardTestCase):
 		self.assertEqual(self.status(genuine), reservation_service.NO_SHOW)
 		self.assertEqual(self.status(partly), reservation_service.CONFIRMED)
 
+	def test_a_marked_no_show_clears_its_own_exception(self):
+		"""The booking marked by the step stops blocking; the one it skipped does not."""
+		genuine, partly, audit = self._sweep_world()
+		audit_service.review(audit)
+
+		audit_service.mark_no_shows(audit)
+
+		rows = {
+			row.reference_name: row
+			for row in frappe.get_all(
+				"Night Audit Exception",
+				filters={"parent": audit, "exception_type": "Unresolved Arrival"},
+				fields=["reference_name", "is_resolved", "resolution", "resolved_by"],
+			)
+		}
+		self.assertEqual({name: row.is_resolved for name, row in rows.items()}, {genuine: 1, partly: 0})
+		self.assertIn(audit, rows[genuine].resolution)
+		self.assertEqual(rows[genuine].resolved_by, frappe.session.user)
+
 	def test_a_skipped_booking_remains_a_blocking_unresolved_arrival(self):
 		"""Skipping hides nothing: the day still cannot close on it.
 

@@ -293,7 +293,13 @@ def resolve_exception(audit: str, row_name: str, resolution: str) -> str:
 	row.resolved_on = now_datetime()
 
 	_save(doc)
+	_ready_once_clear(doc)
 
+	return row_name
+
+
+def _ready_once_clear(doc):
+	"""Grant Ready to Close once a reconciled day has no blocking exception left."""
 	# Clearing the last blocking exception on a reconciled day is what makes it
 	# closable (F-NA2). reconcile grants Ready to Close only when it finds nothing
 	# blocking, so a variance resolved *after* reconcile used to leave the audit
@@ -309,7 +315,26 @@ def resolve_exception(audit: str, row_name: str, resolution: str) -> str:
 	):
 		_transition(doc, READY_TO_CLOSE)
 
-	return row_name
+
+def _resolve_marked_arrivals(audit: str, reservations: list[str]):
+	"""Resolve the unresolved-arrival exceptions of bookings now marked as no-shows."""
+	doc = lock_and_get_doc(AUDIT_DOCTYPE, audit)
+	rows = [
+		row
+		for row in doc.audit_exceptions
+		if row.exception_type == "Unresolved Arrival" and row.reference_name in reservations and not row.is_resolved
+	]
+	if not rows:
+		return
+
+	for row in rows:
+		row.is_resolved = 1
+		row.resolution = _("Marked as a no-show by night audit {0}.").format(audit)
+		row.resolved_by = frappe.session.user
+		row.resolved_on = now_datetime()
+
+	_save(doc)
+	_ready_once_clear(doc)
 
 
 def mark_no_shows(audit: str) -> list[str]:
@@ -328,6 +353,10 @@ def mark_no_shows(audit: str) -> list[str]:
 	Before this containment the refusal propagated out of the loop, so a single
 	partly-arrived booking stopped the whole step and the genuine no-shows queued
 	behind it were never marked.
+
+	A booking that is marked clears the "Unresolved Arrival" exception a review
+	raised for it, with this audit named in the resolution: the step is the answer
+	that exception asks for.
 
 	Nothing is hidden by skipping one. A booking that is not marked stays an
 	unresolved arrival, and `review` already raises a **blocking** "Unresolved
@@ -360,6 +389,8 @@ def mark_no_shows(audit: str) -> list[str]:
 				title=f"Night Audit {audit}: no-show refused for {row['name']}",
 				message=str(exc),
 			)
+
+	_resolve_marked_arrivals(audit, marked)
 
 	# Record that the step ran, separately from what it found.
 	#

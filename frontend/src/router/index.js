@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { SUBPATH, withSubpath } from '@/utils/subpath'
 
+import { FRONT_DESK_ROLES } from '@/router/navigation'
 import { session } from '@/stores/session'
 
 /**
@@ -40,6 +41,12 @@ const routes = [
     path: '/calendar',
     name: 'Calendar',
     component: () => import('@/pages/Calendar.vue'),
+  },
+  {
+    path: '/requests',
+    name: 'BookingRequests',
+    component: () => import('@/pages/BookingRequests.vue'),
+    meta: { roles: FRONT_DESK_ROLES },
   },
   {
     path: '/reservations',

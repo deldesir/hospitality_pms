@@ -63,6 +63,10 @@ const OTHER_PAGES = [
   join(SRC, 'pages', 'Dashboard.vue'),
   join(SRC, 'pages', 'Checkout.vue'),
   join(SRC, 'pages', 'NightAudit.vue'),
+  join(SRC, 'pages', 'BookingRequests.vue'),
+  join(SRC, 'components', 'BookingRequestRow.vue'),
+  join(SRC, 'components', 'BookingRequestSignal.vue'),
+  join(SRC, 'components', 'BookingRequestSound.vue'),
 ]
 
 /**

@@ -5,9 +5,12 @@ one definition of "which property am I working in" and one definition of "what
 is today" for the whole product.
 """
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 import frappe
 from frappe import _
-from frappe.utils import getdate
+from frappe.utils import get_system_timezone, getdate, now_datetime
 
 from hospitality_pms.services.exceptions import (
 	ConfigurationError,
@@ -147,6 +150,22 @@ def resolve_operational_date(property_name: str, on_date=None):
 	"""
 	return getdate(on_date) if on_date else getdate(get_business_date(property_name))
 
+
+
+def get_time_zone(property_name: str) -> ZoneInfo:
+	"""The property's own zone. Every stored Datetime is in the site's, which may be another."""
+	return ZoneInfo(get_property(property_name).time_zone or get_system_timezone())
+
+
+def get_local_now(property_name: str) -> datetime:
+	"""The date and time on the wall of the property, without its zone.
+
+	Not an operating day: `get_business_date` is, and money and boards follow that one. This
+	is for what happens at an hour, a room sold from 00:30 to 02:30 being the case where the
+	two disagree until the night audit has run.
+	"""
+	present = now_datetime().replace(tzinfo=ZoneInfo(get_system_timezone()))
+	return present.astimezone(get_time_zone(property_name)).replace(tzinfo=None)
 
 
 def is_business_date_closed(property_name: str, business_date) -> bool:

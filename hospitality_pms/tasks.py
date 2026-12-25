@@ -33,6 +33,35 @@ def sweep_guest_service_sla():
 	return _for_each_property("guest service SLA sweep", sweep_sla)
 
 
+def expire_booking_requests():
+	"""Write down the booking requests nobody answered in time.
+
+	Tidying only. A request reads as expired, and cannot be confirmed, from the minute its
+	answer was due, so a late or stopped scheduler changes nothing a guest or the desk sees.
+	"""
+	from hospitality_pms.services.booking_requests import expire_due
+
+	return _for_each_property("booking request expiry", expire_due)
+
+
+def forget_old_booking_requests():
+	"""Delete the booking requests that came to nothing, and the numbers no longer needed.
+
+	By channel and not by active property: what a hotel that has closed its line, or closed
+	altogether, knows of a guest is forgotten at the same age.
+	"""
+	from hospitality_pms.services.booking_requests import CHANNEL_DOCTYPE, forget_old
+
+	for channel in frappe.get_all(CHANNEL_DOCTYPE, pluck="name"):
+		try:
+			forget_old(channel)
+		except Exception:  # noqa: BLE001
+			frappe.log_error(
+				title="Hospitality PMS scheduled task failed: old booking requests",
+				message=f"Channel {channel}\n\n{frappe.get_traceback()}",
+			)
+
+
 def sync_channels():
 	"""Push availability to every active channel."""
 	from hospitality_pms.services.channel import sync_all

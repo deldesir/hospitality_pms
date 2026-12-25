@@ -234,6 +234,8 @@ If the scheduler is paused, these stop happening silently:
 | Guest service SLA sweep | Requests never escalate; breaches accumulate unseen |
 | Channel availability push | Channels sell stale inventory, and you oversell |
 | Integration failure queue retry | Failed payments and channel messages sit unretried |
+| Booking request expiry | Nothing a guest or the desk sees: a request past its hour is refused and reads as expired without it. Only the stored state stays "Waiting" |
+| Old booking requests | The numbers and messages of guests are kept beyond the days promised in the Administrator Guide, section 10 |
 
 The night audit is **not** scheduled to run itself. It is started by a Night
 Auditor, on purpose: closing a business date over an unresolved exception is
@@ -353,9 +355,13 @@ Watch these. Each has a cheap signal and an expensive consequence.
 - Provider credentials — payment, channel, hardware, regulatory — are stored in
   Frappe `Password` fields, which are encrypted at rest. Never move one to a
   plain Data field to make debugging easier.
-- The payment webhook is the only endpoint reachable without a session. It
-  verifies the provider's signature against the raw request body before reading
-  any field. Do not add another guest endpoint without a comparable check.
+- Seven endpoints are reachable without a session. The payment webhook verifies
+  the provider's signature against the raw request body before reading any field.
+  The six calls of `api/outside_bookings.py` check the key of a Booking Channel
+  first, compared in constant time and limited in rate, and act on that channel's
+  property only. Do not add another guest endpoint without a comparable check.
+- A booking key that may have leaked is replaced by clearing the field on the
+  channel and saving. The old one stops working at once.
 - Guest identification sits at permlevel 1, the blacklist flag at 2 and its
   reason at 3. Housekeeping, maintenance and kitchen roles cannot read guest
   records at all.

@@ -51,6 +51,8 @@ export const OPERATIONAL_ROUTES = [
   // correction for the guest whose workspace is open.
   { path: '/reservations/new', name: 'ReservationNew', component: Blank },
   { path: '/guests/:id/edit', name: 'GuestEdit', component: Blank },
+  // The signal of a new booking request, on every page, leads to its list.
+  { path: '/requests', name: 'BookingRequests', component: Blank },
 ]
 
 export function testRouter() {

@@ -12,7 +12,12 @@
   "rate_plan",
   "channel_room_code",
   "channel_rate_code",
-  "is_active"
+  "is_active",
+  "labels_section",
+  "label_ht",
+  "label_fr",
+  "labels_col",
+  "short_label"
  ],
  "fields": [
   {
@@ -53,13 +58,43 @@
    "fieldname": "is_active",
    "fieldtype": "Check",
    "label": "Active"
+  },
+  {
+   "fieldname": "labels_section",
+   "fieldtype": "Section Break",
+   "label": "Names for Guests"
+  },
+  {
+   "columns": 2,
+   "description": "Shown to a guest who asks for a room through this channel. Empty: the name of the room type.",
+   "fieldname": "label_ht",
+   "fieldtype": "Data",
+   "label": "Name in Creole"
+  },
+  {
+   "columns": 2,
+   "fieldname": "label_fr",
+   "fieldtype": "Data",
+   "label": "Name in French"
+  },
+  {
+   "fieldname": "labels_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 2,
+   "description": "Ten characters at most, for a button.",
+   "fieldname": "short_label",
+   "fieldtype": "Data",
+   "label": "Short Name",
+   "length": 10
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-08-08 17:07:18.891965",
+ "modified": "2026-12-25 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hospitality Integrations",
  "name": "Channel Room Mapping",

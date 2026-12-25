@@ -101,7 +101,7 @@
           />
 
           <div v-if="form.room_type && shortKind" class="space-y-2 rounded border border-outline-gray-1 p-3">
-            <p class="text-p-sm text-ink-gray-7">{{ t('page.reservation_new.short_stay_note', { kind: shortKind }) }}</p>
+            <p class="text-p-sm text-ink-gray-7">{{ t('page.reservation_new.short_stay_note', { kind: tv(shortKind) }) }}</p>
             <div class="grid gap-3 sm:grid-cols-3">
               <FormControl v-model="form.arrival_time" type="time" :label="t('page.reservation_new.arrival_time')" />
               <FormControl

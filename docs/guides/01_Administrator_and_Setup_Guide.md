@@ -661,6 +661,145 @@ Agoda, Airbnb or any future channel manager all use the same doctype
 structure, distinguished only by the Provider and Channel Type values and
 their own room mapping rows.
 
+### Booking requests from outside
+
+A website or a messaging line may ask the hotel for a room for a guest. It
+sends a **request**, which holds no room and creates no guest record. The
+reception answers it on the Requests page (Front Office Guide, section 3), and
+only a yes makes a reservation. Bookings from travel sites are not concerned:
+they are still confirmed on arrival.
+
+To open a channel for requests:
+
+1. Create a Channel with **Channel Type** Website and tick **Takes Booking
+   Requests**. The three sync boxes are cleared, because nothing is pushed to a
+   caller.
+2. Save. The **Caller's Key** is made and shown once, as `<channel code>:<key>`.
+   Copy it into the calling service. To replace a key, clear the field and save.
+3. Have at least one rate plan of kind Night, and one of kind Hourly for stays
+   by the hour. A kind of stay without a plan is answered `closed`.
+4. Optional: add room mappings. Only the mapped room types are then offered,
+   under the guest names written there in Creole and French.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Minutes to Answer an Hourly Stay | 10 | The request expires after them. |
+| Minutes to Answer a Night | 30 | The same, for a night. |
+| Requests Answered From / Until | 07:00 to 22:00 | A request sent outside these hours is due after the next opening. The same hour twice means day and night. |
+| Minutes a Confirmed Room Is Held | 30 | Counted from the start of an hourly stay, or from the confirmation when that is later. The reception can then release the room. |
+| A Night Is Held Until | 20:00 | The same, for a night, on the day of arrival. |
+| Requests per Number per Day | 5 | Beyond it the number is asked to call. Also the most messages a number can leave in a day. |
+| Days Ahead / Most Nights in a Request | 30 / 7 | Farther or longer stays are refused. |
+| Days a Request Is Kept | 30 | See below. |
+| Calls per Minute | 120 | For the whole channel. |
+| Map Link | empty | Given to the caller with the address. |
+
+A number whose confirmed room was left empty twice in the last 90 days, released
+by the reception or marked as a no-show, is asked to call. The reception can
+accept its requests again on the Requests page, and those rooms then stop
+counting.
+
+#### What is kept, and for how long
+
+A job runs once a day on every channel, active or not.
+
+| What | Kept |
+|---|---|
+| A request declined, expired, or cancelled before the answer | Deleted after the days set on the channel, 30 by default |
+| A message the reception has closed | Deleted after the same days |
+| A message still unread | Until somebody closes it, then the same days |
+| A request that became a reservation | The row stays, as the origin of the reservation. The number and the message are removed from it the same days after the stay |
+| The number of a confirmed room left empty | 90 days after the stay, the time it counts against the number |
+| A number that must call | Until the reception accepts its requests again |
+
+The reservation and the guest record it created follow the rules of every other
+booking. No copy of a deleted request is kept in the site. Backups keep theirs
+until they are rotated.
+
+#### The six calls
+
+Each is a `POST` of JSON to
+`/api/method/hospitality_pms.api.outside_bookings.<call>` with the header
+`X-Booking-Key: <channel code>:<key>`. The answer is in `message`. It carries
+codes and values and never a sentence for the guest: the caller writes those, in
+the guest's language. The key opens these six calls on the channel's property and
+nothing else.
+
+| Call | Sends | Answers |
+|---|---|---|
+| `hello` | `number`, and optionally `language`, `sent_at` | The hotel, its desk hours, its prices, and what the number has open |
+| `quote` | `kind` (`night` or `moment`), `day`, `hour`, `nights`, `language` | The hours understood, and each kind of room with its total and `free` 1 or 0 |
+| `request` | `key`, `number`, `kind`, `day`, `start` or `nights`, `room`, `name`, `language`, `total` | The request, with its `code` and `answer_due_by` |
+| `status` | `code`, `number`, `shown` | The request as it stands now |
+| `cancel` | `code`, `number` | `{"state": "cancelled", "code": "K7M4X"}` |
+| `message` | `number`, `text`, `language`, `code` | `{"received": 1}` |
+
+`quote` takes the day and the hour as people write them, in Creole or French:
+"demen", "samdi", "kounye a", "8è diswa", "20h30". When something is missing it
+says what: `{"need": "day"}`, `{"need": "hour"}`, or `{"need":
+"morning_or_evening"}` with both readings. The guest's choice goes back as
+`part`, `morning` or `evening`, with the same words.
+
+An example, a stay of one block of hours this evening:
+
+```bash
+curl -s https://hotel.example/api/method/hospitality_pms.api.outside_bookings.quote \
+  -H "X-Booking-Key: LINE:$KEY" -H "Content-Type: application/json" \
+  -d '{"kind": "moment", "day": "aswè a", "hour": "6è", "language": "fr"}'
+```
+
+```json
+{"message": {
+  "kind": "moment", "day": "2026-08-08", "start": "18:00", "end": "20:00",
+  "ends_next_day": 0, "nights": 0, "departure_day": "2026-08-08", "departure_hour": "20:00",
+  "currency": "USD",
+  "rooms": [{"code": "STD", "label": "Chambre standard", "short_label": "Standard", "total": 40.0, "free": 1}]
+}}
+```
+
+The guest chooses, and the caller sends the values of the quote back with a `key`
+of its own. The same `key` sent twice, after a lost answer, is one request:
+
+```json
+{"key": "conv-81-1", "number": "15550001111", "kind": "moment", "day": "2026-08-08",
+ "start": "18:00", "room": "STD", "language": "fr", "total": 40}
+```
+
+```json
+{"message": {
+  "code": "K7M4X", "state": "waiting", "reason": null,
+  "kind": "moment", "day": "2026-08-08", "start": "18:00", "end": "20:00",
+  "ends_next_day": 0, "nights": 0, "departure_day": "2026-08-08", "departure_hour": "20:00",
+  "room": "STD", "room_label": "Chambre standard", "name": null,
+  "total": 40.0, "currency": "USD", "price_changed": 0,
+  "answer_due_by": "2026-08-08T17:10:00-04:00", "held_until": null
+}}
+```
+
+The caller then asks `status` until `state` is no longer `waiting`. The states
+are `waiting`, `confirmed` (with `held_until`), `declined`, `expired`,
+`cancelled`, `released`, `arrived` and `no_show`. When the guest has read one, it
+is sent back as `shown`, so that `hello` does not repeat it.
+
+An expected refusal is a normal answer with an `error`:
+
+| `error` | Meaning |
+|---|---|
+| `invalid` | A value is missing or wrong; `field` names it. |
+| `unclear` | The words were not understood; `part` is `day`, `hour` or `nights`. |
+| `past`, `too_far`, `too_long` | The day or hour has passed, or is beyond the limits of the channel. |
+| `closed` | The hotel does not sell this kind of stay then. |
+| `none_free` | No room is free. For hours, `next_free` gives the next one. |
+| `price_changed` | The price is no longer the one sent; `total` is the new one. |
+| `open_request_exists` | The number already has a request open, given in `request`. |
+| `call_only` | This number has to call the hotel. |
+| `not_found` | No request has this code and this number. |
+| `too_late` | The stay can no longer be cancelled this way: the guest has arrived, or there is a deposit or a cancellation policy. |
+| `too_many` | The number has left its messages for the day. |
+
+A wrong key answers 401, too many calls 429, and a fault of the app 500 with
+`{"error": "fault"}`.
+
 ### Hardware Device
 
 Write access: Hospitality Administrator and System Manager only (Front

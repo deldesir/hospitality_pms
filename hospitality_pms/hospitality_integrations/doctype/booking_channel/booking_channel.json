@@ -40,6 +40,23 @@
   "default_market_segment",
   "defaults_col",
   "commission_percentage",
+  "requests_section",
+  "takes_requests",
+  "request_key",
+  "map_link",
+  "calls_per_minute",
+  "requests_col",
+  "desk_from",
+  "desk_until",
+  "answer_minutes_hourly",
+  "answer_minutes_night",
+  "requests_limits_col",
+  "hold_minutes",
+  "night_held_until",
+  "requests_per_day",
+  "days_ahead",
+  "nights_limit",
+  "keep_days",
   "mapping_section",
   "room_mappings",
   "notes_section",
@@ -253,6 +270,142 @@
    "label": "Commission Percentage"
   },
   {
+   "fieldname": "requests_section",
+   "fieldtype": "Section Break",
+   "label": "Booking Requests"
+  },
+  {
+   "columns": 2,
+   "default": "0",
+   "description": "A website or a messaging line may ask this hotel for a room through the six calls of the setup guide. Nothing is held until the reception confirms. Only for a channel of type Website.",
+   "fieldname": "takes_requests",
+   "fieldtype": "Check",
+   "label": "Takes Booking Requests"
+  },
+  {
+   "columns": 2,
+   "depends_on": "eval:doc.takes_requests",
+   "description": "Sent by the caller with each call. Left empty, a key is made on save and shown once. Clear it and save to replace it.",
+   "fieldname": "request_key",
+   "fieldtype": "Password",
+   "label": "Caller's Key"
+  },
+  {
+   "columns": 2,
+   "depends_on": "eval:doc.takes_requests",
+   "fieldname": "map_link",
+   "fieldtype": "Data",
+   "label": "Map Link",
+   "options": "URL"
+  },
+  {
+   "columns": 2,
+   "default": "120",
+   "depends_on": "eval:doc.takes_requests",
+   "fieldname": "calls_per_minute",
+   "fieldtype": "Int",
+   "label": "Calls per Minute",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "requests_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 2,
+   "default": "07:00:00",
+   "depends_on": "eval:doc.takes_requests",
+   "description": "A request sent outside these hours is due after the next opening. The same hour twice means day and night.",
+   "fieldname": "desk_from",
+   "fieldtype": "Time",
+   "label": "Requests Answered From"
+  },
+  {
+   "columns": 2,
+   "default": "22:00:00",
+   "depends_on": "eval:doc.takes_requests",
+   "fieldname": "desk_until",
+   "fieldtype": "Time",
+   "label": "Requests Answered Until"
+  },
+  {
+   "columns": 2,
+   "default": "10",
+   "depends_on": "eval:doc.takes_requests",
+   "fieldname": "answer_minutes_hourly",
+   "fieldtype": "Int",
+   "label": "Minutes to Answer an Hourly Stay",
+   "non_negative": 1
+  },
+  {
+   "columns": 2,
+   "default": "30",
+   "depends_on": "eval:doc.takes_requests",
+   "fieldname": "answer_minutes_night",
+   "fieldtype": "Int",
+   "label": "Minutes to Answer a Night",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "requests_limits_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 2,
+   "default": "30",
+   "depends_on": "eval:doc.takes_requests",
+   "description": "After the start of an hourly stay, or after the confirmation when that is later.",
+   "fieldname": "hold_minutes",
+   "fieldtype": "Int",
+   "label": "Minutes a Confirmed Room Is Held",
+   "non_negative": 1
+  },
+  {
+   "columns": 2,
+   "default": "20:00:00",
+   "depends_on": "eval:doc.takes_requests",
+   "description": "On the day of arrival.",
+   "fieldname": "night_held_until",
+   "fieldtype": "Time",
+   "label": "A Night Is Held Until"
+  },
+  {
+   "columns": 2,
+   "default": "5",
+   "depends_on": "eval:doc.takes_requests",
+   "fieldname": "requests_per_day",
+   "fieldtype": "Int",
+   "label": "Requests per Number per Day",
+   "non_negative": 1
+  },
+  {
+   "columns": 2,
+   "default": "30",
+   "depends_on": "eval:doc.takes_requests",
+   "fieldname": "days_ahead",
+   "fieldtype": "Int",
+   "label": "Days Ahead",
+   "non_negative": 1
+  },
+  {
+   "columns": 2,
+   "default": "7",
+   "depends_on": "eval:doc.takes_requests",
+   "fieldname": "nights_limit",
+   "fieldtype": "Int",
+   "label": "Most Nights in a Request",
+   "non_negative": 1
+  },
+  {
+   "default": "30",
+   "depends_on": "eval:doc.takes_requests",
+   "description": "Then a request that came to nothing and a closed message are deleted, and a reservation's request loses its number.",
+   "fieldname": "keep_days",
+   "fieldtype": "Int",
+   "label": "Days a Request Is Kept",
+   "non_negative": 1
+  },
+  {
    "fieldname": "mapping_section",
    "fieldtype": "Section Break",
    "label": "Room and Rate Mapping"
@@ -277,7 +430,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-08 17:19:09.492435",
+ "modified": "2026-12-25 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hospitality Integrations",
  "name": "Booking Channel",

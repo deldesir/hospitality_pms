@@ -56,6 +56,11 @@ msgstr "<span class=\"h4\"><b>Modules</b></span>"
 msgid "<span class=\"h4\"><b>Your Shortcuts</b></span>"
 msgstr "<span class=\"h4\"><b>Vos raccourcis</b></span>"
 
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:47
+#, python-brace-format
+msgid "A caller's key has at least {0} characters and no colon. Leave it empty to have one made."
+msgstr "Une clé d'appel a au moins {0} caractères, sans deux-points. Laissez le champ vide pour qu'une clé soit créée."
+
 #: hospitality_pms/hospitality_rates/doctype/daily_rate/daily_rate.py:89
 #, python-brace-format
 msgid "A Daily Rate for Room Type {0} on Rate Plan {1} and date {2} already exists ({3})."
@@ -289,6 +294,11 @@ msgstr "Une nouvelle réservation commence en Brouillon ou Provisoire. Confirmez
 msgid "A new stay can only be created with status {0}."
 msgstr "Un nouveau séjour ne peut être créé qu'avec le statut {0}."
 
+#. Label of the night_held_until (Time) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:367
+msgid "A Night Is Held Until"
+msgstr "Une nuit est gardée jusqu'à"
+
 #. Description of the 'Crosses Midnight' (Check) field in DocType 'Property
 #. Shift'
 #: hospitality_pms/hospitality_setup/doctype/property_shift/property_shift.json:102
@@ -447,6 +457,11 @@ msgstr "Une clé répétée signifie que ce travail a déjà été tenté et ne 
 msgid "A request needs a subject and a description."
 msgstr "Une demande a besoin d'un objet et d'une description."
 
+#. Description of the 'Requests Answered From' (Time) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:318
+msgid "A request sent outside these hours is due after the next opening. The same hour twice means day and night."
+msgstr "Une demande envoyée en dehors de ces heures attend l'ouverture suivante. Deux fois la même heure signifie jour et nuit."
+
 #: hospitality_pms/api/kitchen.py:135 hospitality_pms/services/kitchen.py:69
 msgid "A requisition needs at least one line."
 msgstr "Une réquisition a besoin d'au moins une ligne."
@@ -512,6 +527,16 @@ msgstr "Un plan tarifaire vendable : son type, sa période de validité, ses tar
 #: hospitality_pms/hospitality_setup/doctype/property_shift/property_shift.py:33
 msgid "A shift cannot start and end at the same time."
 msgstr "Un poste ne peut pas commencer et finir à la même heure."
+
+#. Description of the 'Takes Booking Requests' (Check) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:280
+msgid "A website or a messaging line may ask this hotel for a room through the six calls of the setup guide. Nothing is held until the reception confirms. Only for a channel of type Website."
+msgstr "Un site web ou une ligne de messagerie peut demander une chambre à l'hôtel par les six appels décrits dans le guide de paramétrage. Rien n'est réservé tant que la réception n'a pas confirmé. Seulement pour un canal de type Site web."
+
+#. Description of the 'Minutes a Confirmed Room Is Held' (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:357
+msgid "After the start of an hourly stay, or after the confirmation when that is later."
+msgstr "Après le début d'un séjour à l'heure, ou après la confirmation si elle vient plus tard."
 
 #: hospitality_pms/services/short_stay.py:155
 msgid "An hourly stay is shorter than a day: sell nights instead."
@@ -605,6 +630,16 @@ msgstr "Un séjour {0} se termine le jour même et ne peut pas être prolongé e
 #: hospitality_pms/hospitality_rates/report/revenue_by_room_type/revenue_by_room_type.py:127
 msgid "ADR"
 msgstr "Prix moyen (ADR)"
+
+#. Label of the answer_due_by (Datetime) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:347
+msgid "Answer Due By"
+msgstr "Réponse attendue avant"
+
+#. Label of the answered_by (Link) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:376
+msgid "Answered By"
+msgstr "Réponse donnée par"
 
 #. Label of the api_base_url (Data) field in DocType 'Booking Channel'
 #. Label of the api_base_url (Data) field in DocType 'Hardware Device'
@@ -1585,6 +1620,21 @@ msgstr "Réservée le"
 msgid "Booking Channel"
 msgstr "Canal de réservation"
 
+#. Label of the request_section (Section Break) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:290
+msgid "Booking Request"
+msgstr "Demande de réservation"
+
+#: hospitality_pms/services/booking_requests.py:800
+#, python-brace-format
+msgid "Booking request {0}"
+msgstr "Demande de réservation {0}"
+
+#. Label of the requests_section (Section Break) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:272
+msgid "Booking Requests"
+msgstr "Demandes de réservation"
+
 #. Label of the booking_source (Data) field in DocType 'Rate Plan'
 #. Label of the booking_source (Data) field in DocType 'Reservation'
 #: hospitality_pms/hospitality_rates/doctype/rate_plan/rate_plan.json:215
@@ -1677,6 +1727,17 @@ msgstr "Date d'exploitation"
 msgid "Call"
 msgstr "Appel"
 
+#. Label of the request_key (Password) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:288
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:58
+msgid "Caller's Key"
+msgstr "Clé d'appel"
+
+#. Label of the calls_per_minute (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:304
+msgid "Calls per Minute"
+msgstr "Appels par minute"
+
 #. Option for the 'Message Type' (Select) field in DocType 'Channel
 #. Reservation'
 #: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:126
@@ -1754,6 +1815,11 @@ msgstr "Annulé"
 #: hospitality_pms/hospitality_reservations/report/cancellations_and_no_shows/cancellations_and_no_shows.py:104
 msgid "Cancelled By"
 msgstr "Annulée par"
+
+#: hospitality_pms/services/booking_requests.py:818
+#, python-brace-format
+msgid "Cancelled by the guest, request {0}"
+msgstr "Annulée par le client, demande {0}"
 
 #. Label of the cancelled_on (Datetime) field in DocType 'Key Card'
 #. Label of the cancelled_on (Datetime) field in DocType 'Reservation'
@@ -2878,6 +2944,26 @@ msgstr "Client"
 #: hospitality_pms/hospitality_sales/doctype/group_reservation/group_reservation.json:177
 msgid "Cutoff Date"
 msgstr "Date limite"
+
+#. Label of the keep_days (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:403
+msgid "Days a Request Is Kept"
+msgstr "Jours de conservation d'une demande"
+
+#. Label of the days_ahead (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:384
+msgid "Days Ahead"
+msgstr "Jours à l'avance"
+
+#. Label of the decline_reason (Data) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:369
+msgid "Decline Reason"
+msgstr "Motif du refus"
+
+#. Option for the 'Request State' (Select) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:296
+msgid "Declined"
+msgstr "Refusée"
 
 #. Option for the 'Task Status' (Select) field in DocType 'Housekeeping Task'
 #. Option for the 'Housekeeping Status' (Select) field in DocType 'Hotel Room'
@@ -5152,6 +5238,11 @@ msgstr "Demande client"
 msgid "Guests and Sales"
 msgstr "Clients et ventes"
 
+#. Label of the held_until (Datetime) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:354
+msgid "Held Until"
+msgstr "Gardée jusqu'à"
+
 #. Option for the 'Category' (Select) field in DocType 'Maintenance Ticket'
 #: hospitality_pms/hospitality_maintenance/doctype/maintenance_ticket/maintenance_ticket.json:144
 msgid "HVAC"
@@ -6662,6 +6753,11 @@ msgstr "Obligatoire lorsqu'une date d'exploitation clôturée est réouverte ; u
 msgid "Manual"
 msgstr "Manuel"
 
+#. Label of the map_link (Data) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:295
+msgid "Map Link"
+msgstr "Lien vers le plan"
+
 #. Description of a DocType
 #: hospitality_pms/hospitality_folio/doctype/charge_item_map/charge_item_map.json:6
 msgid "Maps one folio charge type onto the ERPNext item and accounts it should post as, within a Posting Profile. A charge type left unmapped falls back to the profile's own default item and accounts."
@@ -6843,6 +6939,13 @@ msgstr "Fusionné dans {0}"
 msgid "Merged into {0} on {1}."
 msgstr "Fusionné dans {0} le {1}."
 
+#. Option for the 'Message Type' (Select) field in DocType 'Channel Reservation'
+#. Label of the message (Small Text) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:137
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:336
+msgid "Message"
+msgstr "Message"
+
 #. Label of the message_type (Select) field in DocType 'Channel Reservation'
 #: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:125
 msgid "Message Type"
@@ -6924,10 +7027,25 @@ msgstr "Minibar vérifié"
 msgid "Minibar Item"
 msgstr "Article de minibar"
 
+#. Label of the hold_minutes (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:357
+msgid "Minutes a Confirmed Room Is Held"
+msgstr "Minutes pendant lesquelles une chambre confirmée est gardée"
+
 #. Label of the minutes_spent (Int) field in DocType 'Maintenance Work Log'
 #: hospitality_pms/hospitality_maintenance/doctype/maintenance_work_log/maintenance_work_log.json:45
 msgid "Minutes Spent"
 msgstr "Minutes passées"
+
+#. Label of the answer_minutes_night (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:343
+msgid "Minutes to Answer a Night"
+msgstr "Minutes pour répondre à une demande de nuit"
+
+#. Label of the answer_minutes_hourly (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:334
+msgid "Minutes to Answer an Hourly Stay"
+msgstr "Minutes pour répondre à une demande à l'heure"
 
 #. Option for the 'Charge Type' (Select) field in DocType 'Charge Item Map'
 #. Option for the 'Charge Type' (Select) field in DocType 'Folio Charge'
@@ -6983,6 +7101,11 @@ msgstr "Des montants ont été imputés sur {0} depuis son rapprochement. Rappro
 msgid "Monthly"
 msgstr "Mensuelle"
 
+#. Label of the nights_limit (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:393
+msgid "Most Nights in a Request"
+msgstr "Nuits au maximum dans une demande"
+
 #: hospitality_pms/services/reservations.py:853
 msgid "Move the guest with a room change instead, so the room, its occupancy and the folio move with them."
 msgstr "Déplacez plutôt le client par un changement de chambre, pour que la chambre, son occupation et le folio suivent."
@@ -7015,6 +7138,21 @@ msgstr "Taxe municipale"
 #: hospitality_pms/hospitality_integrations/doctype/regulatory_export/regulatory_export.json:98
 msgid "Municipality Report"
 msgstr "Rapport municipal"
+
+#. Label of the label_ht (Data) field in DocType 'Channel Room Mapping'
+#: hospitality_pms/hospitality_integrations/doctype/channel_room_mapping/channel_room_mapping.json:70
+msgid "Name in Creole"
+msgstr "Nom en créole"
+
+#. Label of the label_fr (Data) field in DocType 'Channel Room Mapping'
+#: hospitality_pms/hospitality_integrations/doctype/channel_room_mapping/channel_room_mapping.json:76
+msgid "Name in French"
+msgstr "Nom en français"
+
+#. Label of the labels_section (Section Break) field in DocType 'Channel Room Mapping'
+#: hospitality_pms/hospitality_integrations/doctype/channel_room_mapping/channel_room_mapping.json:63
+msgid "Names for Guests"
+msgstr "Noms pour les clients"
 
 #. Label of the naming_series (Select) field in DocType 'Financial Posting Log'
 #. Label of the naming_series (Select) field in DocType 'Guest Folio'
@@ -7371,6 +7509,11 @@ msgstr "Normale"
 msgid "Not Assignable"
 msgstr "Non attribuable"
 
+#. Label of the forgiven (Check) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:401
+msgid "Not Counted Against the Number"
+msgstr "Ne compte plus contre le numéro"
+
 #. Option for the 'Registration Status' (Select) field in DocType 'Guest
 #. Registration'
 #: hospitality_pms/hospitality_integrations/doctype/guest_registration/guest_registration.json:112
@@ -7498,6 +7641,26 @@ msgstr "Niveau numérique de l'étage. Utilisez des nombres négatifs pour les s
 #: hospitality_pms/hospitality_sales/report/corporate_credit_exposure/corporate_credit_exposure.py:80
 msgid "OK"
 msgstr "OK"
+
+#. Description of the 'A Night Is Held Until' (Time) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:367
+msgid "On the day of arrival."
+msgstr "Le jour de l'arrivée."
+
+#. Description of the 'Departure Time' (Time) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:322
+msgid "On the next day when it is not after the arrival time."
+msgstr "Le lendemain si elle n'est pas après l'heure d'arrivée."
+
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:25
+#, python-brace-format
+msgid "Only a channel of type Website takes booking requests; {0} is of type {1}."
+msgstr "Seul un canal de type Site web reçoit des demandes de réservation ; {0} est de type {1}."
+
+#. Description of the 'Booking Request' (Section Break) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:290
+msgid "Only for a request sent through a channel that takes booking requests. Empty on a booking from a travel site."
+msgstr "Seulement pour une demande envoyée par un canal qui reçoit des demandes de réservation. Vide pour une réservation venue d'un site de voyage."
 
 #. Option for the 'Reservation Type' (Select) field in DocType 'Reservation'
 #: hospitality_pms/hospitality_reservations/doctype/reservation/reservation.json:135
@@ -9697,6 +9860,11 @@ msgstr "Demande"
 msgid "Request Payload"
 msgstr "Charge utile de la requête"
 
+#. Label of the request_state (Select) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:296
+msgid "Request State"
+msgstr "État de la demande"
+
 #. Label of the request_status (Select) field in DocType 'Guest Request'
 #: hospitality_pms/hospitality_services/doctype/guest_request/guest_request.json:99
 msgid "Request Status"
@@ -9730,6 +9898,21 @@ msgstr "Le montant demandé dépasse la limite de crédit."
 #: hospitality_pms/hospitality_services/report/guest_request_sla/guest_request_sla.py:176
 msgid "Requests"
 msgstr "Demandes"
+
+#. Label of the desk_from (Time) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:318
+msgid "Requests Answered From"
+msgstr "Réponse aux demandes à partir de"
+
+#. Label of the desk_until (Time) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:326
+msgid "Requests Answered Until"
+msgstr "Réponse aux demandes jusqu'à"
+
+#. Label of the requests_per_day (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:375
+msgid "Requests per Number per Day"
+msgstr "Demandes par numéro et par jour"
 
 #. Label of the require_id_at_check_in (Check) field in DocType 'Property'
 #: hospitality_pms/hospitality_setup/doctype/property/property.json:263
@@ -11074,6 +11257,26 @@ msgstr "Ligne {0} : la quantité doit être supérieure à zéro."
 msgid "Running Balance"
 msgstr "Solde courant"
 
+#. Description of the 'Caller's Key' (Password) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:288
+msgid "Sent by the caller with each call. Left empty, a key is made on save and shown once. Clear it and save to replace it."
+msgstr "Envoyée avec chaque appel. Si le champ est vide, une clé est créée à l'enregistrement et affichée une seule fois. Videz-le et enregistrez pour la remplacer."
+
+#. Description of the 'Not Counted Against the Number' (Check) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:401
+msgid "Set when the reception serves a number again after rooms it did not claim."
+msgstr "Coché quand la réception accepte de nouveau un numéro après des chambres où personne n'est venu."
+
+#. Label of the short_label (Data) field in DocType 'Channel Room Mapping'
+#: hospitality_pms/hospitality_integrations/doctype/channel_room_mapping/channel_room_mapping.json:87
+msgid "Short Name"
+msgstr "Nom court"
+
+#. Description of the 'Name in Creole' (Data) field in DocType 'Channel Room Mapping'
+#: hospitality_pms/hospitality_integrations/doctype/channel_room_mapping/channel_room_mapping.json:70
+msgid "Shown to a guest who asks for a room through this channel. Empty: the name of the room type."
+msgstr "Montré au client qui demande une chambre par ce canal. Vide : le nom du type de chambre."
+
 #. Label of the sla_section (Section Break) field in DocType 'Guest Request'
 #: hospitality_pms/hospitality_services/doctype/guest_request/guest_request.json:235
 msgid "SLA"
@@ -11500,6 +11703,11 @@ msgstr "Entrée"
 #: hospitality_pms/hospitality_guests/doctype/guest/guest.json:188
 msgid "State"
 msgstr "Département / région"
+
+#. Label of the shown_state (Data) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:384
+msgid "State Shown to the Guest"
+msgstr "État montré au client"
 
 #. Label of the status_section (Section Break) field in DocType 'Hardware
 #. Device'
@@ -11966,6 +12174,11 @@ msgstr "Gestionnaire du système"
 msgid "System wide Hospitality PMS configuration. Property specific configuration belongs on Property."
 msgstr "Configuration globale de Hospitality PMS. La configuration propre à un établissement se trouve sur Établissement."
 
+#. Label of the takes_requests (Check) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:280
+msgid "Takes Booking Requests"
+msgstr "Reçoit des demandes de réservation"
+
 #. Label of the takes_room_out_of_service (Check) field in DocType 'Maintenance
 #. Ticket'
 #: hospitality_pms/hospitality_maintenance/doctype/maintenance_ticket/maintenance_ticket.json:270
@@ -12044,6 +12257,11 @@ msgstr "Téléphone"
 msgid "Temporary Payload Retention (Days)"
 msgstr "Conservation temporaire des charges utiles (jours)"
 
+#. Description of the 'Short Name' (Data) field in DocType 'Channel Room Mapping'
+#: hospitality_pms/hospitality_integrations/doctype/channel_room_mapping/channel_room_mapping.json:87
+msgid "Ten characters at most, for a button."
+msgstr "Dix caractères au plus, pour un bouton."
+
 #. Option for the 'Reservation Status' (Select) field in DocType 'Reservation'
 #. Option for the 'Group Status' (Select) field in DocType 'Group Reservation'
 #: hospitality_pms/hospitality_reservations/doctype/reservation/reservation.json:118
@@ -12057,6 +12275,10 @@ msgstr "Provisoire"
 msgid "Terms"
 msgstr "Conditions"
 
+#: hospitality_pms/services/booking_callers.py:42
+msgid "The booking key is not valid."
+msgstr "La clé d'appel n'est pas valide."
+
 #. Description of the 'Stock Entry' (Link) field in DocType 'Kitchen
 #. Requisition'
 #: hospitality_pms/hospitality_services/doctype/kitchen_requisition/kitchen_requisition.json:145
@@ -12068,6 +12290,15 @@ msgstr "Le mouvement de stock ERPNext fait foi pour ce transfert."
 #: hospitality_pms/hospitality_integrations/doctype/payment_transaction/payment_transaction.json:239
 msgid "The Folio Payment row this transaction created."
 msgstr "La ligne de paiement de folio créée par cette transaction."
+
+#: hospitality_pms/services/booking_requests.py:443
+msgid "The guest had not come by the hour the room was held until."
+msgstr "Le client n'est pas arrivé avant l'heure jusqu'à laquelle la chambre était gardée."
+
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.py:55
+#, python-brace-format
+msgid "The key of this channel is shown once. Copy it into the caller now: {0}"
+msgstr "La clé de ce canal n'est affichée qu'une fois. Copiez-la maintenant dans le service qui appelle : {0}"
 
 #. Description of the 'Maintenance Ticket' (Link) field in DocType
 #. 'Housekeeping Task'
@@ -12372,6 +12603,11 @@ msgstr "La valeur des retours soumis enregistrés sur ce document comptable lors
 msgid "The vendor adapter for this device is resolved by this name at runtime; no vendor implementation is bundled here (HPMS-DEC-020)."
 msgstr "L'adaptateur fournisseur de cet appareil est résolu par ce nom à l'exécution ; aucune implémentation de fournisseur n'est fournie ici (HPMS-DEC-020)."
 
+#. Description of the 'Days a Request Is Kept' (Int) field in DocType 'Booking Channel'
+#: hospitality_pms/hospitality_integrations/doctype/booking_channel/booking_channel.json:403
+msgid "Then a request that came to nothing and a closed message are deleted, and a reservation's request loses its number."
+msgstr "Ensuite, une demande sans suite et un message traité sont supprimés, et la demande d'une réservation perd son numéro."
+
 #: hospitality_pms/api/guests.py:440
 #, python-brace-format
 msgid "These fields cannot be changed here: {0}"
@@ -12412,6 +12648,10 @@ msgstr "Ce lot contre-passe des frais de plusieurs factures, ce qui ne peut pas 
 msgid "This booking exceeds the credit limit for {0}. Finance approval is required."
 msgstr "Cette réservation dépasse la limite de crédit de {0}. L'approbation de la comptabilité est requise."
 
+#: hospitality_pms/api/booking_requests.py:24
+msgid "This booking request does not exist."
+msgstr "Cette demande de réservation n'existe pas."
+
 #: hospitality_pms/services/posting.py:1405
 msgid "This folio batch reverses a charge that was already invoiced and also carries other charges. A reversal of an invoiced charge posts as a credit note against that invoice, which cannot also hold new charges; post the new charges on their own first."
 msgstr "Ce lot de folio contre-passe des frais déjà facturés et porte aussi d'autres frais. La contre-passation de frais facturés se comptabilise en note de crédit sur cette facture, qui ne peut pas aussi porter de nouveaux frais ; comptabilisez d'abord les nouveaux frais seuls."
@@ -12419,6 +12659,11 @@ msgstr "Ce lot de folio contre-passe des frais déjà facturés et porte aussi d
 #: hospitality_pms/services/guests.py:361
 msgid "This guest cannot be checked in. Please contact a manager, who can review the guest's record."
 msgstr "Ce client ne peut pas faire l'objet d'un check-in. Contactez un responsable, qui pourra examiner la fiche du client."
+
+#. Label of the call_only (Check) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:392
+msgid "This Number Must Call"
+msgstr "Ce numéro doit appeler"
 
 #: hospitality_pms/services/finance_messages.py:60
 msgid "This operation was abandoned after repeated failures and needs manual review."
@@ -12612,6 +12857,11 @@ msgstr "Statut cible"
 msgid "To Warehouse"
 msgstr "Entrepôt destination"
 
+#: hospitality_pms/services/booking_callers.py:32
+#: hospitality_pms/services/booking_callers.py:45
+msgid "Too many requests."
+msgstr "Trop de demandes."
+
 #: hospitality_pms/hospitality_front_office/report/arrivals/arrivals.py:68
 #: hospitality_pms/hospitality_rates/report/revenue_by_room_type/revenue_by_room_type.py:93
 #: hospitality_pms/hospitality_reservations/report/revenue_by_source/revenue_by_source.py:121
@@ -12647,6 +12897,11 @@ msgstr "Total adultes"
 #: hospitality_pms/hospitality_services/doctype/room_service_order/room_service_order.json:203
 msgid "Total Amount"
 msgstr "Montant total"
+
+#. Label of the confirmed_total (Currency) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:361
+msgid "Total at Confirmation"
+msgstr "Total à la confirmation"
 
 #. Label of the total_charges (Currency) field in DocType 'Guest Folio'
 #: hospitality_pms/hospitality_folio/doctype/guest_folio/guest_folio.json:215
@@ -13122,6 +13377,11 @@ msgstr "Annulée"
 #: hospitality_pms/hospitality_folio/doctype/folio_payment/folio_payment.json:65
 msgid "Voucher"
 msgstr "Bon"
+
+#. Option for the 'Request State' (Select) field in DocType 'Channel Reservation'
+#: hospitality_pms/hospitality_integrations/doctype/channel_reservation/channel_reservation.json:296
+msgid "Waiting"
+msgstr "En attente"
 
 #. Option for the 'Reservation Status' (Select) field in DocType 'Reservation'
 #: hospitality_pms/hospitality_reservations/doctype/reservation/reservation.json:118

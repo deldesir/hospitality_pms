@@ -48,8 +48,9 @@
           <span class="min-w-0 flex-1 truncate">{{ t(item.labelKey) }}</span>
 
           <!--
-            Open work, from the counts the dashboard already loaded. Absent
-            until then, and never rendered as a zero.
+            Open work, from the counts the dashboard already loaded, and the
+            booking requests from their own. Absent until then, and never
+            rendered as a zero.
           -->
           <span
             v-if="badgeFor(item.key)"
@@ -95,14 +96,17 @@ import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import PropertySelector from '@/components/PropertySelector.vue'
 import { appsResource, getSwitchableApps, loadApps, openApp } from '@/resources/apps'
 import { visibleNavigationGroups } from '@/router/navigation'
+import { bookingRequests } from '@/stores/bookingRequests'
+import { property } from '@/stores/property'
 import { session } from '@/stores/session'
 import { workload } from '@/stores/workload'
 import { t } from '@/utils/i18n'
 
-const groups = computed(() => visibleNavigationGroups(session))
+const groups = computed(() => visibleNavigationGroups(session, property.active.value))
 const user = computed(() => session.user.value)
 
-const badgeFor = (key) => workload.badgeFor(key)
+const badgeFor = (key) =>
+  key === 'booking_requests' ? bookingRequests.badge.value : workload.badgeFor(key)
 
 // Fired for its side effect and never awaited: the shell must not wait on the
 // app list to render, and the menu is correct with or without it.

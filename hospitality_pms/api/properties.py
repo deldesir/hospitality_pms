@@ -8,6 +8,7 @@ property configuration is maintained in Desk.
 import frappe
 
 from hospitality_pms.services.base import require_permission
+from hospitality_pms.services.booking_requests import properties_to_show
 from hospitality_pms.services.property import (
 	get_default_property,
 	get_permitted_properties,
@@ -52,6 +53,9 @@ def get_property_context() -> dict:
 		fields=list(CONTEXT_FIELDS),
 		order_by="property_name",
 	)
+	shown = properties_to_show(permitted)
+	for row in properties:
+		row["shows_booking_requests"] = int(row["name"] in shown)
 
 	return {
 		"properties": properties,

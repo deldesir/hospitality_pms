@@ -22,7 +22,7 @@ from hospitality_pms.services import booking_requests as service
 Value = str | int | float | None
 
 
-def _answer(call, **values) -> dict:
+def _answer(call, /, **values) -> dict:
 	"""Check the key, make the call, and keep the app's own words away from the guest."""
 	channel = booking_callers.authenticate(
 		frappe.get_request_header(booking_callers.HEADER), getattr(frappe.local, "request_ip", None)

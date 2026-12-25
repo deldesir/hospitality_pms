@@ -76,6 +76,7 @@ declare module 'vue' {
     RefundPaymentDialog: typeof import('./src/components/RefundPaymentDialog.vue')['default']
     ReservationsTab: typeof import('./src/components/guest/ReservationsTab.vue')['default']
     RoomAttentionPanel: typeof import('./src/components/dashboard/RoomAttentionPanel.vue')['default']
+    RoomChanges: typeof import('./src/components/RoomChanges.vue')['default']
     RoomDetailDialog: typeof import('./src/components/RoomDetailDialog.vue')['default']
     RoomServiceOrderDialog: typeof import('./src/components/RoomServiceOrderDialog.vue')['default']
     RoomsRatesTab: typeof import('./src/components/reservation/RoomsRatesTab.vue')['default']

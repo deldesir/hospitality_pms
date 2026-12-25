@@ -94,6 +94,7 @@ function payload(overrides = {}) {
         payer: 'Guest',
         is_reversed: 0,
         reversal_of: null,
+        can_be_reversed: true,
         is_posted_to_erp: true,
         source_doctype: 'Room Service Order',
         source_name: 'HPMS-RSO-1',
@@ -350,6 +351,22 @@ describe('A payment recorded by mistake', () => {
     field.dispatchEvent(new Event('change'))
     await flush(wrapper)
   }
+
+  it('says that a line of the till is corrected there, in place of the button', async () => {
+    const [charge] = payload().charges
+    detail.data = payload({
+      charges: [
+        { ...charge, name: 'CHG-1' },
+        { ...charge, name: 'CHG-2', charge_type: 'Point of Sale', can_be_reversed: false },
+      ],
+    })
+
+    const { wrapper } = await mountFolio({ tab: 'charges' })
+    const panel = wrapper.find('#folio-panel-charges')
+
+    expect(buttons(panel, 'Reverse')).toHaveLength(1)
+    expect(panel.text().split('Corrected at the till')).toHaveLength(2)
+  })
 
   it('is offered for reversal only where the server says it can be', async () => {
     detail.data = typedTwice()

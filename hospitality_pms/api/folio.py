@@ -101,6 +101,10 @@ def get_folio(folio: str) -> dict:
 				"payer": row.payer,
 				"is_reversed": row.is_reversed,
 				"reversal_of": row.reversal_of,
+				# About the line, not the caller: the role is checked when it is reversed.
+				"can_be_reversed": not row.is_reversed
+				and not row.reversal_of
+				and service.charge_reversal_refusal(row) is None,
 				# Whether the revenue reached ERPNext. A boolean, not a
 				# document: the folio owns the fact, the accounting system owns
 				# the paperwork.

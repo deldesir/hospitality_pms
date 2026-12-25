@@ -301,6 +301,19 @@ class TestRoomCharge(IntegrationTestCase):
 			posting_service.CANCELLED,
 		)
 
+	def test_a_till_line_is_corrected_at_the_till(self):
+		from hospitality_pms.api import folio as folio_api
+
+		g = self.check_in("Desk")
+		inv = self.sale(g["customer"], self.till)
+		line = next(r for r in folio_api.get_folio(g["folio"])["charges"] if r["charge_type"] == pos_bridge.CHARGE_TYPE)
+		self.assertFalse(line["can_be_reversed"])
+		with self.assertRaises(FolioError):
+			folio_service.reverse_charge(g["folio"], line["name"], "Wrong bill")
+		self.assertAlmostEqual(
+			flt(frappe.db.get_value("Guest Folio", g["folio"], "balance")), flt(inv.grand_total), places=2
+		)
+
 	def test_a_return_takes_the_amount_back_off_the_folio(self):
 		g = self.check_in("Return")
 		inv = self.sale(g["customer"], self.till)

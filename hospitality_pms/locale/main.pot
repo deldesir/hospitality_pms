@@ -12714,6 +12714,10 @@ msgstr ""
 msgid "This Number Must Call"
 msgstr ""
 
+#: hospitality_pms/services/folio.py:410
+msgid "This line comes from the till. Record a return there, and the folio follows."
+msgstr ""
+
 #: hospitality_pms/services/folio.py:472
 msgid "This line is money given back to the guest and cannot be reversed. Record a new payment instead."
 msgstr ""

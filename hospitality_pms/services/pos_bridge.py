@@ -59,7 +59,7 @@ def is_room_charge_till(pos_profile: str | None) -> bool:
 
 
 def charge_key(invoice: str) -> str:
-	return f"pos-invoice:{invoice}"
+	return f"{folio_service.TILL_LINE_PREFIX}{invoice}"
 
 
 def receipt_key(payment_entry: str, invoice: str) -> str:
@@ -253,7 +253,9 @@ def release_cancelled_invoice(invoice) -> None:
 			exc=FolioError,
 		)
 	if not row.is_reversed:
-		folio_service.reverse_charge(folio, row.name, _("Sales Invoice {0} cancelled").format(invoice.name))
+		folio_service.reverse_charge(
+			folio, row.name, _("Sales Invoice {0} cancelled").format(invoice.name), from_till=True
+		)
 	posting_service.cancel_external_posting(charge_key(invoice.name), _("Sales Invoice {0} cancelled").format(invoice.name))
 
 

@@ -61,6 +61,9 @@ POSTABLE_STATES = (OPEN, UNDER_REVIEW, DISPUTED, READY, PARTIALLY_SETTLED)
 
 #: Reversals, adjustments and reopening are finance decisions
 #: (Roles Matrix section 4).
+#: The key of a folio line that mirrors a till's own invoice (`pos_bridge.charge_key`).
+TILL_LINE_PREFIX = "pos-invoice:"
+
 FINANCE_ROLES = (
 	"Finance Manager",
 	"Accounts User",
@@ -395,11 +398,28 @@ def _assert_sign_is_valid(charge_type: str, amount: float, tax_amount: float):
 # ---------------------------------------------------------------------------
 
 
-def reverse_charge(folio: str, charge_row: str, reason: str) -> dict:
+def charge_reversal_refusal(row) -> str | None:
+	"""Why this charge cannot be reversed on the folio, or None when it can.
+
+	A line that mirrors a till's own invoice is corrected at the till. Reversed here, the
+	invoice would stay unpaid in the accounts while the folio no longer asks for it.
+	"""
+	if (row.idempotency_key or "").startswith(TILL_LINE_PREFIX) and posting_service._erp_document_is_live(
+		"Sales Invoice", row.sales_invoice
+	):
+		return _("This line comes from the till. Record a return there, and the folio follows.")
+
+	return None
+
+
+def reverse_charge(folio: str, charge_row: str, reason: str, *, from_till: bool = False) -> dict:
 	"""Reverse a posted charge with a compensating line.
 
 	The original is never edited or deleted: an auditor must be able to see
 	what was charged, that it was reversed, by whom and why (SAS section 7).
+
+	`from_till` is for the POS bridge, which reverses the line while the till's own
+	invoice is being cancelled.
 	"""
 	require_role(FINANCE_ROLES)
 
@@ -417,6 +437,10 @@ def reverse_charge(folio: str, charge_row: str, reason: str) -> dict:
 
 	if original.is_reversed:
 		throw(_("Charge {0} has already been reversed.").format(charge_row), exc=FolioError)
+
+	refusal = None if from_till else charge_reversal_refusal(original)
+	if refusal:
+		throw(refusal, exc=FolioError)
 
 	original.is_reversed = 1
 	original.reversed_by = frappe.session.user

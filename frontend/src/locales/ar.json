@@ -381,6 +381,7 @@
   "page.folio.reverse_title": "عكس هذا الرسم",
   "page.folio.reverse_warning": "التصحيح هو عملية عكس وليس تعديلاً. يتم ترحيل سطر معاكس بنفس المبلغ، ويبقى الرسم الأصلي في الفاتورة مع تمييزه كمعكوس.",
   "page.folio.reverse_confirm": "عكس الرسم",
+  "page.folio.corrected_at_till": "يُصحَّح عند نقطة البيع",
   "page.folio.reverse_payment_title": "عكس هذه الدفعة",
   "page.folio.reverse_payment_warning": "لدفعة سُجِّلت بالخطأ، وليس لإعادة المال. تبقى الدفعة في الفاتورة مميزة كمعكوسة مع السبب، ولا تُحتسب في الرصيد. ثم سجِّل المبلغ الصحيح.",
   "page.folio.reverse_payment_confirm": "عكس الدفعة",

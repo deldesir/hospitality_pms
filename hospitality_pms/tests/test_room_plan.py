@@ -10,6 +10,7 @@ The hotels are worked out on paper. Check-in is at 14:00 and check-out at 12:00.
 
 import itertools
 import random
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import IntegrationTestCase, UnitTestCase
@@ -115,7 +116,7 @@ class TestRoomPlan(IntegrationTestCase):
 		self.assertEqual((both["bookable"], both["no_single_room"], both["min_available"]), (False, True, 0))
 		asked = {"room_type": room_type, "arrival": str(self.today), "departure": str(self.day(2)), "property": self.prop}
 		self.assertIn("change rooms", availability_api.check(**asked)["reason"])
-		self.assertEqual(availability_api.room_changes(**asked), {"fits": False, "changes": []})
+		self.assertEqual(availability_api.room_changes(**asked), {"fits": False, "changes": [], "free_from": None})
 		self.assertFalse(booking_offer.is_free(self.prop, room_type, short_stay.NIGHT, self.today, None, None, 2))
 		with self.assertRaisesRegex(AvailabilityError, "change rooms"):
 			self.confirmed(room_type, night, departure=self.day(2))
@@ -173,14 +174,14 @@ class TestRoomPlan(IntegrationTestCase):
 
 	def test_a_longer_stay_leaves_a_room_to_those_already_sold(self):
 		"""Two rooms, the second closed on the third day. A stay without a room is sold for the second and
-		the third day, so only the first can take it, and the guest there cannot stay on."""
+		the third day, so only the first can take it, and the guest there cannot stay on in it."""
 		room_type, rooms, night, _day = self.own_type("PLNF", 2)
 		stay = self.in_house(self.confirmed(room_type, night, departure=self.day(1)), rooms[0])
 		self.closed(rooms[1], self.day(2))
 		self.confirmed(room_type, night, arrival=self.day(1), departure=self.day(3))
 
 		self.assertEqual(self.found(room_type, self.day(1), self.day(2))["min_available"], 1)           # one free room that night
-		self.turned_down(AvailabilityError, "if this guest stays until", stay_service.extend_stay, stay, self.day(2))
+		self.turned_down(AvailabilityError, "cannot be kept", stay_service.extend_stay, stay, self.day(2))
 
 	def test_a_booking_moved_to_other_dates_needs_one_room_there(self):
 		"""Two rooms. The first is closed on the eleventh day, and the second on the twelfth."""
@@ -194,6 +195,112 @@ class TestRoomPlan(IntegrationTestCase):
 		self.turned_down(AvailabilityError, "change rooms", move, booked, line, arrival=self.day(11), departure=self.day(13))
 		move(booked, line, arrival=self.day(12), departure=self.day(14))                            # the first room
 		frappe.db.commit()
+
+	# -- a stay asked about with its room --------------------------------------
+
+	def test_a_guest_stays_on_while_another_room_is_free_for_the_next(self):
+		"""Three rooms, a guest in the first, and a stay without a room sold from today."""
+		room_type, rooms, night, _day = self.own_type("PLNH", 3)
+		stay = self.in_house(self.confirmed(room_type, night, departure=self.day(1)), rooms[0])
+		self.confirmed(room_type, night, departure=self.day(2))
+		stay_service.extend_stay(stay, self.day(2))
+		frappe.db.commit()
+
+	def test_a_booking_keeps_the_room_it_names_while_another_is_free(self):
+		"""Three rooms. A stay without a room is sold, and the next booking names the first room."""
+		room_type, rooms, night, _day = self.own_type("PLNI", 3)
+		self.confirmed(room_type, night, arrival=self.day(5), departure=self.day(7))
+		draft = self.reserve(room_type, night, arrival=self.day(5), departure=self.day(6))
+		self.named(draft, rooms[0])
+		reservation_service.confirm(draft)
+		frappe.db.commit()
+		self.assertEqual(frappe.db.get_value("Reservation Room", {"parent": draft}, "assigned_room"), rooms[0])
+
+	def test_a_booking_that_names_a_taken_room_is_told_so(self):
+		"""Two rooms, a guest in the first. The booking names it, and the second is free."""
+		room_type, rooms, night, _day = self.own_type("PLNJ", 2)
+		self.in_house(self.confirmed(room_type, night, departure=self.day(2)), rooms[0])
+		draft = self.reserve(room_type, night, departure=self.day(1))
+		self.named(draft, rooms[0])
+		self.turned_down(AvailabilityError, "Choose another room", reservation_service.confirm, draft)
+
+	def named(self, draft, room):
+		frappe.db.set_value("Reservation Room", self.line_of(draft)["name"], "assigned_room", room)
+		frappe.db.commit()
+
+	# -- changes a desk can make -----------------------------------------------
+
+	def test_two_bookings_that_would_have_to_swap_rooms_are_no_plan(self):
+		"""Two rooms. A guest has the second until day 11, then G1 the first from 11 to 14 and G2 the second
+		from 13 to 16. From 10 to 12 only a swap of G1 and G2 would make room."""
+		room_type, rooms, night, _day = self.own_type("PLNK", 2)
+		self.given(self.confirmed(room_type, night, arrival=self.day(9), departure=self.day(11)), rooms[1])
+		self.closed(rooms[0], self.day(9))                                                             # so the first guest stays there
+		self.given(self.confirmed(room_type, night, arrival=self.day(11), departure=self.day(14)), rooms[0])
+		self.given(self.confirmed(room_type, night, arrival=self.day(13), departure=self.day(16)), rooms[1])
+		self.assertFalse(self.found(room_type, self.day(10), self.day(12))["bookable"])
+
+	def test_a_chain_of_changes_is_followed_to_its_end(self):
+		"""The same house, where a third booking has the first room from 15 to 18 and a third room is
+		free from 13. Every change in the plan finds its next room free."""
+		room_type, rooms, night, _day = self.own_type("PLNL", 3)
+		self.closed(rooms[0], self.day(9))
+		self.given(self.confirmed(room_type, night, arrival=self.day(9), departure=self.day(11)), rooms[1])
+		self.given(self.confirmed(room_type, night, arrival=self.day(8), departure=self.day(13)), rooms[2])
+		self.given(self.confirmed(room_type, night, arrival=self.day(11), departure=self.day(14)), rooms[0])
+		self.given(self.confirmed(room_type, night, arrival=self.day(13), departure=self.day(16)), rooms[1])
+		self.given(self.confirmed(room_type, night, arrival=self.day(15), departure=self.day(18)), rooms[2])
+		booked = self.confirmed(room_type, night, arrival=self.day(10), departure=self.day(12))
+		told = availability_api.room_changes(
+			room_type, str(self.day(10)), str(self.day(12)), property=self.prop, exclude_line=self.line_of(booked)["name"]
+		)
+		self.assertTrue(told["fits"])
+		self.assertEqual(len(told["changes"]), 3)
+		for change in told["changes"]:
+			self.given(change["reservation"], change["to_room"])
+		self.given(booked, rooms[0])
+
+	def test_a_guest_who_came_early_is_told_when_a_room_comes_free(self):
+		"""Two rooms, both with guests who leave today, asked about at the desk before check-out time."""
+		room_type, rooms, night, _day = self.own_type("PLNM", 2)
+		for room in rooms:
+			self.in_house(self.confirmed(room_type, night, departure=self.day(1)), room)
+		asked = {"room_type": room_type, "arrival": str(self.day(1)), "departure": str(self.day(2)), "property": self.prop}
+		with patch.object(availability_api, "hours_before_check_in", return_value=frappe._dict(start=10 * 60)):
+			told = availability_api.room_changes(**asked, at_the_desk=1)
+		self.assertEqual(told, {"fits": True, "changes": [], "free_from": "14:00"})
+
+	# -- the edges -------------------------------------------------------------
+
+	def test_nights_follow_each_other_where_check_in_comes_before_check_out(self):
+		"""Check-in at 10:00 and check-out at 12:00, in a house of one room."""
+		room_type, _rooms, night, _day = self.own_type("PLNN", 1)
+		self.confirmed(room_type, night, arrival=self.day(2), departure=self.day(3))
+		with patch.object(room_plan, "house_hours", return_value=(600, 720)):
+			self.confirmed(room_type, night, arrival=self.day(3), departure=self.day(4))
+			with self.assertRaises(AvailabilityError):
+				self.confirmed(room_type, night, arrival=self.day(3), departure=self.day(4))
+		frappe.db.rollback()
+
+	def test_a_departure_before_the_arrival_is_refused_as_such(self):
+		room_type, _rooms, _night, _day = self.own_type("PLNO", 1)
+		answer = availability_api.check(room_type, str(self.day(5)), str(self.day(3)), self.prop)
+		self.assertFalse(answer["available"])
+		self.assertIn("must be after arrival", answer["reason"])
+
+	def test_a_line_moved_away_while_the_sale_waited_is_not_counted(self):
+		"""One room. The locking read finds it free, and a plain read still shows a stay there."""
+		room_type, _rooms, night, _day = self.own_type("PLNP", 1)
+		self.confirmed(room_type, night, arrival=self.day(10), departure=self.day(12))
+		wanted = [frappe._dict(arrival_date=self.day(10), departure_date=self.day(12), rooms=1)]
+		read = room_plan._lines
+
+		def moved_since(*args):
+			return [] if args[-1] else read(*args)
+
+		self.assertFalse(room_plan.find_rooms(self.prop, room_type, wanted, current=True).fits)
+		with patch.object(room_plan, "_lines", moved_since):
+			self.assertTrue(room_plan.find_rooms(self.prop, room_type, wanted, current=True).fits)
 
 
 class TestRoomSearch(UnitTestCase):
@@ -241,16 +348,29 @@ class TestRoomSearch(UnitTestCase):
 		return max(a.start, b.start) < min(a.end, b.end) + gap
 
 	def fewest_moves(self, rooms, pieces):
-		"""The fewest rooms given ahead that change in any placing of the stays, or None without one."""
+		"""The fewest rooms given ahead that change in any placing a desk can reach, or None without one."""
 		fewest = None
 		choices = [[piece.room] if piece.room and not piece.movable else rooms for piece in pieces]
 		pairs = [(i, j) for i, j in itertools.combinations(range(len(pieces)), 2) if self.meet(pieces[i], pieces[j])]
 		for placed in itertools.product(*choices):
 			if any(placed[i] == placed[j] for i, j in pairs):
 				continue
-			moves = sum(1 for piece, room in zip(pieces, placed, strict=True) if piece.room and piece.room != room)
-			fewest = moves if fewest is None else min(fewest, moves)
+			moves = [n for n, piece in enumerate(pieces) if piece.room and piece.room != placed[n]]
+			if (fewest is None or len(moves) < fewest) and self.one_by_one(pieces, placed, moves):
+				fewest = len(moves)
 		return fewest
+
+	def one_by_one(self, pieces, placed, moves):
+		"""Whether some order of the moves always finds the next room free."""
+		for order in itertools.permutations(moves):
+			rooms = [piece.room for piece in pieces]
+			for n in order:
+				if any(rooms[m] == placed[n] and self.meet(pieces[n], pieces[m]) for m in range(len(pieces)) if m != n):
+					break
+				rooms[n] = placed[n]
+			else:
+				return True
+		return False
 
 	def told(self, pieces):
 		return [(piece.start, piece.end, piece.short, piece.room, piece.movable) for piece in pieces]

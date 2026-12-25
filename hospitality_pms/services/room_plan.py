@@ -13,6 +13,7 @@ What may move
 * The past is left out. A guest in the house is asked about from now on, whatever room they had before.
 * A stay whose room was given ahead keeps it when a plan allows it. Otherwise the plan moves as few
   of them as it can, and `changes` names them, each after the one that leaves the room it takes.
+  Two stays that would have to swap are no plan, since a desk gives one room at a time.
 
 What the answer means
 ---------------------
@@ -23,10 +24,12 @@ the search was given up. The caller then goes by the count, as before.
 Times are minutes from the first day of the calendar, so nights and hours share one line. A night
 holds its room from check-in time to check-out time. Two short stays in one room keep the
 property's cleaning time between them, and a short stay next to a night needs none, which is what
-`short_stay` counts too.
+`short_stay` counts too. One night follows another in the same room even where check-in time comes
+before check-out time.
 
 Only the lines of the dates asked about are read under the caller's lock (`current`). Those that
-overlap them elsewhere are read plainly: they say which room a stay could move to.
+overlap them elsewhere are read plainly: they say which room a stay could move to. A plain read
+may be older than the lock, so it never adds a line to the dates the locking read answered for.
 """
 
 from collections import defaultdict
@@ -59,6 +62,8 @@ from hospitality_pms.services.short_stay import (
 BUDGET = 300_000
 #: The stays without a room that a search places one by one. A house with more is left to the count.
 MOST_WAITING = 400
+#: How many times the dates widen to the stays that overlap, and to those that overlap them.
+WIDEN = 6
 #: How many stays given a room ahead a plan may move before every one of them may.
 FEW_CHANGES = (0, 1, 2, 3)
 
@@ -116,6 +121,8 @@ def find_rooms(
 	today = min(getdate(get_business_date(property_name)), clock.date()).toordinal()
 	inside = bool(exclude_line) and not _states(property_name, [exclude_line])[exclude_line].isdisjoint(IN_THE_ROOM)
 	rooms = sorted(room["name"] for room in _physical_rooms(property_name, room_type) if _is_sellable(room))
+	if any(getdate(line.get("departure_date")) < getdate(line.get("arrival_date")) for line in wanted):
+		return _answer(None)                                  # no stay at all, which the count says
 	asked = []
 	for line in wanted:
 		pieces = _pieces(line, check_in, check_out)
@@ -146,12 +153,13 @@ def find_rooms(
 		exclude_line,
 		current,
 	)
+	overlap = max(check_out - check_in, 0)
 	try:
-		changes = _Search(rooms, cleaning, [*blocks, *sold, *asked]).run()
+		changes = _Search(rooms, cleaning, [*blocks, *sold, *asked], overlap).run()
 		if changes is not None:
 			return _answer(True, changes)
 		# No room for them. The house has to have a plan without them for that to mean something.
-		alone = _Search(rooms, cleaning, [*blocks, *sold]).run()
+		alone = _Search(rooms, cleaning, [*blocks, *sold], overlap).run()
 	except _GivenUp:
 		return _answer(None)
 	return _answer(None if alone is None else False)
@@ -222,8 +230,8 @@ def _around(property_name, room_type, asked, rooms, house, exclude_reservation, 
 	"""The stays and the blocks a plan for `asked` has to respect.
 
 	Those of its dates come first. A stay among them may be moved to another room, which has to be
-	free on its other dates too, so the lines that overlap it there are read as well, twice over.
-	A stay that reaches beyond what was read keeps its room.
+	free on its other dates too, so the lines that overlap it there are read as well, and so on.
+	A stay that still reaches beyond what was read keeps its room.
 	"""
 	def reach(pieces):
 		# From the day before, whose short stays may end after midnight, to the day the room is clean again.
@@ -232,23 +240,25 @@ def _around(property_name, room_type, asked, rooms, house, exclude_reservation, 
 			max(piece.end + house.cleaning - 1 for piece in pieces) // DAY,
 		)
 
-	low, high = reach(asked)
+	low, high = start, end = reach(asked)
 	rows = _lines(property_name, room_type, low, high, exclude_reservation, exclude_line, current)
 	lines = {row.name: row for row in rows}
-	for _n in range(2):
+	for _n in range(WIDEN):
 		wider = reach([*asked, *(_pieces(row, house.check_in, house.check_out)[0] for row in lines.values())])
 		if wider == (low, high):
 			break
 		low, high = wider
 		for row in _lines(property_name, room_type, low, high, exclude_reservation, exclude_line, False):
-			lines.setdefault(row.name, row)
+			seen = row.arrival_date <= date.fromordinal(end) and row.departure_date >= date.fromordinal(start)
+			if not (current and seen):                        # gone from these dates since this request began
+				lines.setdefault(row.name, row)
 
 	states = _states(property_name, list(lines))
 	sold = [piece for name, row in lines.items() for piece in _sold(row, states[name], house, rooms)]
+	sold = _from(house.today, sold)
 	for piece in sold:
 		if piece.first <= low or piece.end + house.cleaning > (high + 1) * DAY:
 			piece.movable = False
-	sold = _from(house.today, sold)
 
 	blocks = []
 	for block in _blocks(property_name, date.fromordinal(low), date.fromordinal(high) + timedelta(days=1), room_type):
@@ -288,11 +298,13 @@ def _lines(property_name, room_type, low, high, exclude_reservation, exclude_lin
 class _Search:
 	"""Places the pieces in the rooms, moving as few stays given a room ahead as it can."""
 
-	def __init__(self, rooms, cleaning: int, pieces):
+	def __init__(self, rooms, cleaning: int, pieces, overlap: int = 0):
 		self.rooms, self.cleaning, self.left = rooms, cleaning, BUDGET
+		self.overlap = overlap                                # of the guest who leaves and the one who comes, in minutes
 		self.taken = {room: [] for room in rooms}
 		self.waiting: list[Piece] = []
-		self.moved: dict[Piece, str] = {}
+		self.moved: set[Piece] = set()
+		self.asked_by_name = {piece.only for piece in pieces if piece.only}
 		self.known: dict = {}                                 # what keeps a piece out of a room, and when it was read
 		self.changed = count(1)
 		self.version = dict.fromkeys(rooms, 0)
@@ -302,6 +314,7 @@ class _Search:
 				self.taken[piece.room].append(piece)
 			else:
 				self.waiting.append(piece)
+		self.given = {piece for taken in self.taken.values() for piece in taken}
 		self.known.clear()
 		self.waiting.sort(key=lambda piece: (piece.first, piece.start, -piece.last))
 
@@ -310,7 +323,10 @@ class _Search:
 		if self.too_many():
 			return None
 		if self.first_fit():
-			return self.in_order()
+			changes = self.in_order()
+			if changes is not None:
+				return changes
+			self.start_again()
 		if len(self.waiting) > MOST_WAITING:
 			raise _GivenUp
 		ahead = sum(piece.movable for taken in self.taken.values() for piece in taken)
@@ -327,7 +343,11 @@ class _Search:
 	def clash(self, a: Piece, b: Piece) -> bool:
 		if a.block or b.block:
 			return a.first <= b.last and b.first <= a.last
-		gap = self.cleaning if a.short and b.short else 0
+		gap = 0
+		if a.short and b.short:
+			gap = self.cleaning
+		elif not a.short and not b.short:
+			gap = -self.overlap
 		return a.start < b.end + gap and b.start < a.end + gap
 
 	def against(self, room: str, piece: Piece) -> list[Piece]:
@@ -344,7 +364,7 @@ class _Search:
 		edges = []
 		for piece in [*self.waiting, *(other for taken in self.taken.values() for other in taken)]:
 			if not piece.block:
-				edges += [(piece.start, 1), (piece.end, -1)]
+				edges += [(piece.start, 1), (piece.end - (0 if piece.short else self.overlap), -1)]
 		here = 0
 		for _moment, step in sorted(edges):
 			here += step
@@ -354,8 +374,7 @@ class _Search:
 
 	def first_fit(self) -> bool:
 		"""Each in the order they begin, in the free room that has been empty for the shortest time."""
-		placed = []
-		for piece in self.waiting:
+		for piece in sorted(self.waiting, key=lambda piece: piece.only is None):
 			best = None
 			for room in [piece.only] if piece.only else self.rooms:
 				self.spend(1)
@@ -367,12 +386,15 @@ class _Search:
 			if best is None:
 				break
 			self.put(best[1], [*self.taken[best[1]], piece])
-			placed.append((best[1], piece))
 		else:
 			return True
-		for room, piece in placed:
-			self.put(room, [other for other in self.taken[room] if other is not piece])
+		self.start_again()
 		return False
+
+	def start_again(self):
+		"""Only the pieces that had a room of their own are in the rooms."""
+		for room, taken in self.taken.items():
+			self.put(room, [piece for piece in taken if piece in self.given])
 
 	def put(self, room: str, pieces: list[Piece]):
 		self.taken[room] = pieces
@@ -381,7 +403,7 @@ class _Search:
 	def place(self, waiting: list[Piece], moves: int) -> bool:
 		"""Try every room for the piece with the fewest, and so on until all have one."""
 		if not waiting:
-			return True
+			return self.in_order() is not None
 		fewest = None
 		for piece in waiting:
 			options = self.options(piece, moves)
@@ -394,11 +416,10 @@ class _Search:
 		for room, against in sorted(options, key=lambda option: len(option[1])):
 			before, version = self.taken[room], self.version[room]
 			self.put(room, [*(other for other in before if other not in against), piece])
-			self.moved.update(dict.fromkeys(against, room))
+			self.moved.update(against)
 			if self.place([*rest, *against], moves - len(against)):
 				return True
-			for other in against:
-				del self.moved[other]
+			self.moved.difference_update(against)
 			self.taken[room], self.version[room] = before, version
 		return False
 
@@ -407,32 +428,45 @@ class _Search:
 		found, empty = [], False
 		for room in [piece.only] if piece.only else self.rooms:
 			self.spend(1)
-			if not self.taken[room]:
+			if not self.taken[room] and room not in self.asked_by_name:
 				if empty:
-					continue                                      # one empty room is like another
+					continue                                      # one empty room is like another, unless one was asked for
 				empty = True
 			against = self.against(room, piece)
-			if not against or (len(against) <= moves and all(other.movable and other not in self.moved for other in against)):
+			if not against or (len(against) <= moves and all(self.may_leave(other) for other in against)):
 				found.append((room, against))
 		return found
 
-	def in_order(self) -> list[dict]:
-		"""The stays that change room, each after the one whose room it takes has left it."""
+	def may_leave(self, piece: Piece) -> bool:
+		"""A stay given its room ahead, moved once at most: from there on the search tries every room for it."""
+		return piece.movable and piece in self.given and piece not in self.moved
+
+	def in_order(self) -> list[dict] | None:
+		"""The stays that change room, each after the one whose room it takes has left it.
+
+		They are those moved to make room, and those whose room somebody else has already. None when
+		some of them wait for one another in a ring.
+		"""
 		now = {piece: room for room, taken in self.taken.items() for piece in taken}
-		# Those moved to make room, and those whose room somebody else has already.
-		left = {piece: piece.room for piece in self.waiting if piece.room}
-		todo = [(piece, before, now[piece]) for piece, before in {**left, **self.moved}.items() if now[piece] != before]
+		lost = [piece for piece in self.waiting if piece.room]
+		todo = [(piece, now[piece]) for piece in [*lost, *self.moved] if now[piece] != piece.room]
 		done = []
 		while todo:
 			ready = next(
-				(move for move in todo if not any(o is not move and o[1] == move[2] and self.clash(o[0], move[0]) for o in todo)),
-				todo[0],
+				(
+					(piece, room)
+					for piece, room in todo
+					if not any(other is not piece and other.room == room and self.clash(other, piece) for other, _to in todo)
+				),
+				None,
 			)
+			if ready is None:
+				return None
 			todo.remove(ready)
 			done.append(ready)
 		return [
-			{"reservation": piece.line.parent, "room_line": piece.line.name, "from_room": before, "to_room": after}
-			for piece, before, after in done
+			{"reservation": piece.line.parent, "room_line": piece.line.name, "from_room": piece.room, "to_room": room}
+			for piece, room in done
 		]
 
 
@@ -469,6 +503,15 @@ def describe(changes: list[dict]) -> list[dict]:
 			}
 		)
 	return told
+
+
+def not_this_room(rooms) -> str:
+	"""Why a stay is refused the room it names, though another one could take it."""
+	numbers = frappe.get_all("Hotel Room", filters={"name": ("in", rooms)}, pluck="room_number", order_by="room_number")
+	return _(
+		"Room {0} cannot be kept for all of this stay: it is closed, or needed for another stay already sold. "
+		"Choose another room."
+	).format(", ".join(numbers))
 
 
 def no_single_room(room_type: str, lines) -> str:

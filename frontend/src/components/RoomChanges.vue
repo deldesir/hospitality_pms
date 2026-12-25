@@ -6,6 +6,9 @@
   the desk makes each change on the reservation it names, in the order shown.
 -->
 <template>
+  <p v-if="ask && answer.data?.free_from" class="text-p-sm text-ink-gray-6">
+    {{ t('page.room_changes.free_from', { time: answer.data.free_from }) }}
+  </p>
   <div v-if="told.length" class="space-y-2 rounded border border-outline-amber-1 bg-surface-amber-1 p-3">
     <p class="text-p-sm text-ink-amber-3">
       {{ told.length === 1 ? t('page.room_changes.one') : t('page.room_changes.several') }}

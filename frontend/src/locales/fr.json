@@ -96,6 +96,7 @@
   "page.room_changes.several": "Une chambre se libère pour tout le séjour dès que ces réservations changent de chambre, dans cet ordre.",
   "page.room_changes.change": "{guest}, {arrival} → {departure}, de la chambre {from} à la chambre {to}.",
   "page.room_changes.open": "Ouvrir la réservation",
+  "page.room_changes.free_from": "Une chambre est libre pour tout le séjour à partir de l'heure d'arrivée, {time}.",
   "page.room_changes.none": "Aucun changement de chambre n'en libère une pour tout le séjour. Choisissez un autre type de chambre, ou réservez les nuits en séjours séparés.",
   "page.reservations.title": "Réservations",
   "page.reservations.subtitle": "Réservations de l'établissement en cours.",

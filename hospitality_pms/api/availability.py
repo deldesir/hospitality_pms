@@ -22,6 +22,7 @@ from hospitality_pms.services.short_stay import (
 	check_early_arrival,
 	hours_before_check_in,
 	hours_before_the_night,
+	house_hours,
 )
 
 ROOM_DOCTYPE = "Hotel Room"
@@ -175,6 +176,7 @@ def room_changes(
 	For a list of rooms that came back empty. `exclude_line` is the reservation line asked about,
 	and `at_the_desk` says the guest takes the room now. Returns `fits`, false when no change of
 	rooms helps and null when nothing can be said, and `changes` in the order to make them.
+	`free_from` is check-in time when a guest who came early has a room by then, and none yet.
 	"""
 	require_permission(ROOM_DOCTYPE, "read")
 	require_permission("Reservation", "read")
@@ -196,7 +198,12 @@ def room_changes(
 		)
 		since = hours.start if hours else None
 	plan = room_plan.find_rooms(property_name, room_type, [line], exclude_line=exclude_line or None, since=since)
-	return {"fits": plan.fits, "changes": _told(plan.changes)}
+	free_from = None
+	if since is not None and not plan.fits:
+		later = room_plan.find_rooms(property_name, room_type, [line], exclude_line=exclude_line or None)
+		if later.fits:
+			plan, free_from = later, as_time(house_hours(property_name)[0])[:5]
+	return {"fits": plan.fits, "changes": _told(plan.changes), "free_from": free_from}
 
 
 @frappe.whitelist(methods=["GET"])

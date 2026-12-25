@@ -685,7 +685,7 @@ def decide(
 	if allow_overbooking:
 		return counted()
 
-	full = None
+	full, said = None, len(frappe.local.message_log)
 	try:
 		checks = counted()
 	except AvailabilityError as error:
@@ -705,9 +705,23 @@ def decide(
 	if full and not plan.fits:
 		raise full
 	if plan.fits is False:
+		named = [line.get("assigned_room") for line in asked if line.get("assigned_room")]
+		if named:
+			anywhere = room_plan.find_rooms(
+				property_name,
+				room_type,
+				[{**(line.as_dict() if hasattr(line, "as_dict") else line), "assigned_room": None} for line in asked],
+				exclude_reservation=exclude_reservation,
+				exclude_line=exclude_line,
+				current=current,
+				since=since,
+			)
+			if anywhere.fits:
+				throw(room_plan.not_this_room(named), exc=AvailabilityError)
 		throw(refusal or room_plan.no_single_room(room_type, asked), exc=AvailabilityError)
 	if full:
-		frappe.clear_last_message()                             # the count's sentence, which no longer holds
+		if len(frappe.local.message_log) > said:
+			frappe.clear_last_message()                         # the count's sentence, which no longer holds
 		rooms = sum(max(int(line.get("rooms") or 1), 1) for line in asked)
 		checks = [{"room_type": room_type, "rooms": rooms, "min_available": rooms, "overbooking_limit": 0}]
 	return [{**check, "changes": plan.changes} for check in checks]

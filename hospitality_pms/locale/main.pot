@@ -12632,6 +12632,13 @@ msgstr ""
 #: hospitality_pms/services/room_plan.py
 #, python-brace-format
 msgid ""
+"Room {0} cannot be kept for all of this stay: it is closed, or needed for "
+"another stay already sold. Choose another room."
+msgstr ""
+
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid ""
 "No room of type {0} is free for the whole of this stay. Choose another room "
 "type or another date."
 msgstr ""

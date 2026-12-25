@@ -96,6 +96,7 @@
   "page.room_changes.several": "تصبح غرفة شاغرة للإقامة كلها بعد أن تغيّر هذه الحجوزات غرفها، بهذا الترتيب.",
   "page.room_changes.change": "{guest}، {arrival} → {departure}، من الغرفة {from} إلى الغرفة {to}.",
   "page.room_changes.open": "فتح الحجز",
+  "page.room_changes.free_from": "تتوفر غرفة طوال الإقامة ابتداءً من وقت تسجيل الوصول، {time}.",
   "page.room_changes.none": "لا يوجد تغيير للغرف يوفّر غرفة واحدة للإقامة كلها. اختر نوع غرفة آخر، أو احجز الليالي كإقامات منفصلة.",
   "page.reservations.title": "الحجوزات",
   "page.reservations.subtitle": "حجوزات المنشأة الحالية.",

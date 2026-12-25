@@ -96,6 +96,7 @@
   "page.room_changes.several": "A room comes free for the whole stay once these bookings change rooms, in this order.",
   "page.room_changes.change": "{guest}, {arrival} → {departure}, from room {from} to room {to}.",
   "page.room_changes.open": "Open the reservation",
+  "page.room_changes.free_from": "A room is free for the whole stay from check-in time, {time}.",
   "page.room_changes.none": "No change of rooms frees one for the whole stay. Choose another room type, or book the nights as separate stays.",
   "page.reservations.title": "Reservations",
   "page.reservations.subtitle": "Bookings for the current property.",

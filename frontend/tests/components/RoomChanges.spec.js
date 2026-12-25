@@ -68,6 +68,14 @@ describe('the changes that free a room', () => {
     expect(wrapper.text()).toContain('No change of rooms frees one')
   })
 
+  it('says when a guest who came early has to wait for check-in time', async () => {
+    res.changes = resource({ fits: true, changes: [], free_from: '14:00' })
+    const wrapper = await mountOperational(RoomChanges, { props: { ask: { room_type: 'STD', at_the_desk: 1 } } })
+    await flush()
+    expect(wrapper.text()).toContain('from check-in time, 14:00')
+    expect(wrapper.text()).not.toContain('No change of rooms')
+  })
+
   it('shows nothing when the server cannot tell', async () => {
     res.changes = resource({ fits: null, changes: [] })
     const wrapper = await mountOperational(RoomChanges, { props: { ask: { room_type: 'STD' } } })

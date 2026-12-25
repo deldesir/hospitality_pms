@@ -134,7 +134,10 @@ counts such rooms, and three things can differ from the rows below it:
   starts after check-out time can use that guest's room, so one more stay may
   fit than the rows of each night show.
 
-A guest already in the house is never asked to change room.
+A guest already in the house is never asked to change room, and two bookings
+never have to swap rooms with each other. A guest who comes before check-in
+time, when every room still has somebody in it, is told from what time a room
+is free.
 
 ![The availability of two room types for two nights](images/one-room-for-the-whole-stay.png)
 
@@ -801,6 +804,7 @@ you will actually see on screen or in the error toast.
 | Tried to check in / assign / move to a room that is not ready | "Room \<label\> is \<status\> and is not ready for a guest." | Housekeeping status is not Clean or Inspected. | Wait for the room to be cleaned, or have a manager apply the Vacant Dirty override with a reason. |
 | Tried to check in / assign / move to a room that is out of order or blocked | "Room \<label\> is \<status\> and cannot be assigned." / "…is \<status\> and is not available for sale." | Maintenance or inventory status blocks the room outright — never overridable from the front desk. | Choose another room. |
 | Tried to sell several nights when no room is free for all of them | "No room of type \<type\> is free for the whole stay from \<date\> to \<date\>, so the guest would have to change rooms." | Each night has a free room, but never the same one, and no change of the rooms given ahead helps. | Choose another room type, or book the nights as separate stays. |
+| Tried to keep a stay in a room that another one needs | "Room \<number\> cannot be kept for all of this stay: it is closed, or needed for another stay already sold." | Another room can take the stay, and this one cannot. | Choose another room. For a guest in the house, change the room first and then the departure date. |
 | Tried to assign / move to a room that is already taken | "Room \<label\> is already \<status\>." / "Room \<room\> is already assigned to reservation \<other\> for these dates." | The room is occupied, or already promised to another holding reservation for overlapping dates. | Choose another room. |
 | Tried to change room to the room the guest is already in | "The guest is already in room \<room\>." | Nothing to do. | — |
 | Changed room, extended, or shortened a stay that is not in house | "Only an in-house stay can change room; this stay is \<status\>." / "Only an in-house stay can be extended; this stay is \<status\>." | Only In House or Due Out stays support these actions. | Check the stay status. |

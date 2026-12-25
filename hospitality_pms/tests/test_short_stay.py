@@ -208,6 +208,35 @@ class TestShortStays(IntegrationTestCase):
 		frappe.db.rollback()
 		self.confirmed(self.single, self.day_single, arrival=day, arrival_time="12:00:00", departure_time="18:00:00")
 
+	def test_a_night_holds_the_room_until_check_out(self):
+		day = add_days(self.today, 80)                                  # one room, check-in at 14:00, check-out at 12:00
+		night, two_nights = ({"arrival": day, "departure": add_days(day, count)} for count in (1, 2))
+		for hours, sellable in (
+			(("09:00:00", "11:00:00"), ()),                             # the guest of the night is still in
+			(("12:00:00", "14:00:00"), (night,)),                       # and has left, unless staying on
+			(("14:00:00", "18:00:00"), (night,)),
+		):
+			short = self.confirmed(self.single, self.day_single, arrival=add_days(day, 1), arrival_time=hours[0], departure_time=hours[1])
+			self.assertEqual(self.available_night(self.single, day), len(sellable), hours)
+			for dates in (night, two_nights):
+				if dates in sellable:
+					reservation_service.cancel(self.confirmed(self.single, self.night_single, **dates), reason="Test")
+					frappe.db.commit()
+				else:
+					self.refused(self.single, self.night_single, **dates)
+			reservation_service.cancel(short, reason="Test")
+			frappe.db.commit()
+
+	def test_the_room_of_a_booked_morning_is_not_given_for_the_night_before(self):
+		day, room = add_days(self.today, 90), self.single_rooms[0]
+		night = self.reserve(self.single, self.night_single, arrival=day, departure=add_days(day, 1))
+		short = self.confirmed(self.single, self.day_single, arrival=add_days(day, 1), arrival_time="09:00:00", departure_time="11:00:00")
+		reservation_service.assign_room(short, self.line_of(short)["name"], room)
+		frappe.db.commit()
+		with self.assertRaises(HospitalityPMSError):
+			reservation_service.assign_room(night, self.line_of(night)["name"], room)
+		frappe.db.rollback()
+
 	def test_room_assignment_obeys_the_hours(self):
 		day = add_days(self.today, 50)
 		room = self.single_rooms[0]
@@ -602,8 +631,12 @@ class TestEachSideOfTheNightAudit(LateHours, IntegrationTestCase):
 		self.assertEqual(self.free(self.morning, 150, 270), 5)          # 02:30 to 04:30 does not
 		self.assertEqual(self.free(self.evening, 60, 180), 5)           # nor the small hours of the day before
 		self.assertEqual(self.free_night(self.morning), 5)              # and it is over long before 14:00
+		self.assertEqual(self.free_night(self.evening), 4)              # a night sold now would begin in that room
 		with self.assertRaises(AvailabilityError):
 			short_stay.check_short_availability(self.world.property, self.world.room_type, self.morning, 60, 180, 5)
+		with self.at(self.morning, "02:20"):
+			self.check_out(stay)
+		self.assertEqual(self.free_night(self.evening), 5)
 
 	def test_after_midnight_the_room_is_offered_from_the_end_of_the_hours(self):
 		stay = self.sold_at_half_past_midnight()

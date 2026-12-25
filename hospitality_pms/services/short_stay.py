@@ -19,8 +19,9 @@ The model here keeps the night engine untouched and adds a second currency of in
 * **Inventory** is the room type's sellable rooms on that date, less the rooms overnight
   guests hold through the hours asked for, less other short stays overlapping those hours.
   An overnight guest arriving that day holds a room from the property's check-in time; one
-  departing that day holds it until check-out time. Symmetrically, a short stay whose hours
-  run past check-in time holds a room against overnight arrivals on its date.
+  departing that day holds it until check-out time. Symmetrically, a short stay holds a
+  room against the night of its date when its hours run past check-in time, and against the
+  night before when they begin before check-out time.
 * **Hours are placed on the calendar, money on the business date.** The date of a short line is
   the day its first hour falls on, whether the night audit has reached that day or not, so the
   counts above always read real hours. A booking says its date; a walk-in takes it from the
@@ -380,7 +381,8 @@ def clashing_rooms(
 	  departs on D while the short stay starts before check-out time, and with another short
 	  stay whose hours overlap, those after midnight included;
 	* an overnight stay clashes with a short stay on any of its nights' dates, except one on
-	  its arrival date that ends before check-in time.
+	  its arrival date that ends before check-in time, and with one on its departure date that
+	  begins before check-out time.
 	"""
 	arrival, departure = getdate(arrival), getdate(departure)
 	check_in, check_out = house_hours(property_name)
@@ -410,6 +412,9 @@ def clashing_rooms(
 				continue
 			if getdate(night) == arrival and row.end <= check_in:
 				continue
+			rivals.add(row.assigned_room)
+	for row in short_lines_on(property_name, departure, None, exclude_line=exclude_line, current=current):
+		if row.assigned_room and row.start < check_out:
 			rivals.add(row.assigned_room)
 	return rivals
 

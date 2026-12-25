@@ -255,7 +255,7 @@ class TestShortStays(IntegrationTestCase):
 		name = self.reserve(self.single, self.hourly_single, arrival=day, arrival_time="09:00:00")
 		doc = frappe.get_doc("Reservation", name)
 		second = frappe.copy_doc(doc.rooms[0]).as_dict()
-		doc.append("rooms", {**second, "name": None, "arrival_time": "21:00:00", "departure_time": None})
+		doc.append("rooms", {**second, "name": None, "idx": None, "arrival_time": "21:00:00", "departure_time": None})
 		doc.save(ignore_permissions=True)
 		frappe.get_doc("Reservation", name).save(ignore_permissions=True)
 		lines = frappe.get_all("Reservation Room", filters={"parent": name}, fields=["arrival_time", "departure_time"], order_by="idx")
@@ -302,7 +302,6 @@ class TestShortStays(IntegrationTestCase):
 				"doctype": "Room Block",
 				"property": self.prop,
 				"room": self.single_rooms[0],
-				"room_type": self.single,
 				"block_type": "Maintenance",
 				"from_date": add_days(day, 1),
 				"to_date": add_days(day, 1),

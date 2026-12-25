@@ -7146,6 +7146,10 @@ msgstr "Mensuelle"
 msgid "Most Nights in a Request"
 msgstr "Nuits au maximum dans une demande"
 
+#: hospitality_pms/services/stays.py:820
+msgid "Move one of the two to another room first."
+msgstr "Changez d'abord l'un des deux de chambre."
+
 #: hospitality_pms/services/reservations.py:853
 msgid "Move the guest with a room change instead, so the room, its occupancy and the folio move with them."
 msgstr "Déplacez plutôt le client par un changement de chambre, pour que la chambre, son occupation et le folio suivent."

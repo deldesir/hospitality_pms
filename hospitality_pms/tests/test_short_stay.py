@@ -553,6 +553,107 @@ class TestShortStays(IntegrationTestCase):
 		):
 			self.assertEqual(short_stay.rooms_for(stays, cleaning), need, (cleaning, stays))
 
+	# -- a stay made longer, or moved ------------------------------------------------
+	# Check-out is at 12:00 and check-in at 14:00: a short stay fits between two guests.
+
+	def own_type(self, code, count):
+		"""A room type for one test: its rooms, its night plan and its day plan."""
+		fx = self.world.fixtures
+		room_type = fx.room_type(self.prop, code, base_rate=100)
+		rooms = fx.rooms(self.prop, room_type, count=count)
+		night = fx.rate_plan(self.prop, room_type, base_rate=100, code=f"N{code}"[:6])
+		day = fx.rate_plan(self.prop, room_type, base_rate=60, code=f"D{code}"[:6], stay_kind="Day Use", day_use_from="09:00:00", day_use_until="18:00:00")
+		frappe.db.commit()
+		return room_type, rooms, night, day
+
+	def in_house(self, reservation, room):
+		stay = stay_service.check_in(reservation, self.line_of(reservation)["name"], room, skip_id_check=True)["stay"]
+		frappe.db.commit()
+		return stay
+
+	def cancelled(self, reservation):
+		reservation_service.cancel(reservation, reason="Test")
+		frappe.db.commit()
+
+	def turned_down(self, error, words, action, *args, **kwargs):
+		with self.assertRaisesRegex(error, words):
+			action(*args, **kwargs)
+		frappe.db.rollback()
+
+	def test_a_longer_stay_counts_the_hours_sold_after_check_out(self):
+		"""Two rooms. The guest of the first stays one night more, over two short stays at noon."""
+		room_type, rooms, night, day = self.own_type("LNGR", 2)
+		tomorrow, after = add_days(self.today, 1), add_days(self.today, 2)
+		stay = self.in_house(self.confirmed(room_type, night, departure=tomorrow), rooms[0])
+		noon = {"arrival": tomorrow, "arrival_time": "12:00:00", "departure_time": "14:00:00"}
+		first, second = self.confirmed(room_type, day, **noon), self.confirmed(room_type, day, **noon)
+
+		self.turned_down(AvailabilityError, "between 12:00 and 14:00", stay_service.extend_stay, stay, after)       # three guests, two rooms
+		self.cancelled(second)
+		line = self.line_of(first)["name"]
+		reservation_service.assign_room(first, line, rooms[0], allow_unready=True)
+		frappe.db.commit()
+		self.turned_down(HospitalityPMSError, "during these hours", stay_service.extend_stay, stay, after)          # the same room
+		reservation_service.assign_room(first, line, rooms[1], allow_unready=True)
+		frappe.db.commit()
+		stay_service.extend_stay(stay, after)
+		self.assertEqual(getdate(frappe.db.get_value("Stay", stay, "departure_date")), after)
+
+	def test_a_moved_booking_counts_the_hours_sold_where_its_nights_meet(self):
+		"""Two rooms. Two nights from the day, with two short stays at noon at each end."""
+		room_type, _rooms, night, day = self.own_type("MOVD", 2)
+		first_day, last_day = add_days(self.today, 200), add_days(self.today, 202)
+		booking = self.confirmed(room_type, night, arrival=first_day, departure=last_day)
+		line = self.line_of(booking)["name"]
+		noon = {
+			end: [self.confirmed(room_type, day, arrival=end, arrival_time="12:00:00", departure_time="14:00:00") for _twice in range(2)]
+			for end in (first_day, last_day)
+		}
+		move = reservation_service.change_line_interval
+		later = {"arrival": add_days(first_day, 1), "departure": add_days(last_day, 1)}
+		earlier = {"arrival": add_days(first_day, -1), "departure": add_days(last_day, -1)}
+
+		self.turned_down(AvailabilityError, "between 12:00 and 14:00", move, booking, line, **later)
+		self.turned_down(AvailabilityError, "between 12:00 and 14:00", move, booking, line, **earlier)
+		self.cancelled(noon[last_day][0])
+		move(booking, line, **later)
+		frappe.db.rollback()
+		self.cancelled(noon[first_day][0])
+		move(booking, line, **earlier)
+		frappe.db.commit()
+		self.assertEqual(getdate(frappe.db.get_value("Reservation Room", line, "arrival_date")), earlier["arrival"])
+
+	def test_a_short_stay_moves_to_another_type_with_a_room_for_its_hours(self):
+		"""The other type has one room, booked today from 10:00 to 12:00 and given to nobody yet."""
+		room_type, rooms, _night, day = self.own_type("FROM", 1)
+		other, other_rooms, _night, other_day = self.own_type("INTO", 1)
+		stay = self.in_house(self.confirmed(room_type, day, arrival_time="09:00:00", departure_time="13:00:00"), rooms[0])
+		booked = self.confirmed(other, other_day, arrival_time="10:00:00", departure_time="12:00:00")
+
+		self.turned_down(AvailabilityError, "between 09:00 and 13:00", stay_service.change_room, stay, other_rooms[0], "The shower leaks")
+		self.cancelled(booked)
+		stay_service.change_room(stay, other_rooms[0], "The shower leaks")
+		frappe.db.commit()
+		self.assertEqual(frappe.db.get_value("Stay", stay, "room"), other_rooms[0])
+
+	def test_a_room_change_counts_the_other_rooms_of_the_booking(self):
+		"""One booking of two types, one room each. Nobody has the second room yet, and it is still sold."""
+		room_type, rooms, night, _day = self.own_type("BKDA", 1)
+		other, other_rooms, other_night, _day = self.own_type("BKDB", 1)
+		tomorrow = add_days(self.today, 1)
+		booking = frappe.get_doc("Reservation", self.reserve(room_type, night, departure=tomorrow))
+		booking.append(
+			"rooms",
+			{"room_type": other, "rooms": 1, "adults": 1, "arrival_date": self.today, "departure_date": tomorrow, "rate_plan": other_night},
+		)
+		booking.save(ignore_permissions=True)
+		reservation_service.confirm(booking.name)
+		line = next(row.name for row in frappe.get_doc("Reservation", booking.name).rooms if row.room_type == room_type)
+		stay = stay_service.check_in(booking.name, line, rooms[0], skip_id_check=True)["stay"]
+		frappe.db.commit()
+
+		self.turned_down(AvailabilityError, "are available on", stay_service.change_room, stay, other_rooms[0], "The shower leaks")
+
 	# -- the stay ----------------------------------------------------------------
 
 	def test_check_in_charges_the_day_and_the_audit_leaves_it_alone(self):

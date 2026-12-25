@@ -59,6 +59,7 @@ from hospitality_pms.services.rooms import (
 	assert_room_unoccupied,
 	occupancy_applies,
 )
+from hospitality_pms.services.short_stay import check_turnover_hours
 
 RESERVATION_DOCTYPE = "Reservation"
 RESERVATION_LOG_DOCTYPE = "Reservation Log"
@@ -1832,6 +1833,18 @@ def change_line_interval(
 				current=True,
 			)
 		)
+		# Where the added nights meet the nights already held, the guest keeps the room
+		# from check-out to check-in too, hours in which short stays are sold.
+		for day in (segment_start, segment_end):
+			if new_arrival < day < new_departure:
+				check_turnover_hours(
+					doc.property,
+					line["room_type"],
+					day,
+					quantity,
+					exclude_line=room_line,
+					overbooking=checks[-1]["overbooking_limit"] if allow_overbooking else 0,
+				)
 
 	# Restrictions are a property of the interval as a whole, not of the nights
 	# being added to it: a min-LOS of three, a closed-to-arrival Friday, a

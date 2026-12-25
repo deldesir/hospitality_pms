@@ -584,6 +584,8 @@ class TestTheKey(RequestsCase):
 		with self.assertRaises(ConfigurationError):
 			hotel.save(ignore_permissions=True)
 		frappe.db.set_value("Booking Channel", f"RT-{self.tag}", "is_active", 0)
+		hotel.reload()
+		hotel.phone = None
 		hotel.save(ignore_permissions=True)
 
 	def shown(self, *properties) -> tuple:

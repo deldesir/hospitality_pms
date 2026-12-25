@@ -157,7 +157,7 @@ import { property } from '@/stores/property'
 import { session } from '@/stores/session'
 import { normaliseError } from '@/utils/errors'
 import { formatDate } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const route = useRoute()
 
@@ -264,7 +264,7 @@ const readinessNotes = computed(() => {
   const notes = []
 
   if (!['Confirmed', 'Guaranteed'].includes(r.reservation_status)) {
-    notes.push(t('page.check_in.status_not_ready', { status: r.reservation_status }))
+    notes.push(t('page.check_in.status_not_ready', { status: tv(r.reservation_status) }))
   }
 
   if (property.businessDate.value && r.arrival_date && property.businessDate.value < r.arrival_date) {

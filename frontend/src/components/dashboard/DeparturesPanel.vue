@@ -57,7 +57,7 @@
                   class="shrink-0"
                   :theme="vipStatusTheme(row.vip_status)"
                   variant="subtle"
-                  :label="row.vip_status"
+                  :label="tv(row.vip_status)"
                 />
               </span>
             </td>
@@ -136,7 +136,7 @@ import { RouterLink, useRouter } from 'vue-router'
 import DashboardCard from '@/components/dashboard/DashboardCard.vue'
 import { vipStatusTheme } from '@/resources/guests'
 import { formatCurrency } from '@/utils/format'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   /** The `rows` block of a departures board response. */

@@ -34,7 +34,7 @@
               v-if="standing.vip_status"
               variant="subtle"
               :theme="vipStatusTheme(standing.vip_status)"
-              :label="standing.vip_status"
+              :label="tv(standing.vip_status)"
             />
             <!--
               Presence, never content: this badge cannot render a reason. A cleared
@@ -60,7 +60,7 @@
             <dt class="text-xs uppercase tracking-wide text-ink-gray-5">
               {{ t('page.guest_profile.guest_type') }}
             </dt>
-            <dd class="mt-0.5 text-p-sm text-ink-gray-8">{{ standing.guest_type || '—' }}</dd>
+            <dd class="mt-0.5 text-p-sm text-ink-gray-8">{{ tv(standing.guest_type) || '—' }}</dd>
           </div>
         </dl>
 
@@ -114,7 +114,7 @@ import { computed } from 'vue'
 
 import AlertBadge from '@/components/operational/AlertBadge.vue'
 import { hasField, vipStatusTheme } from '@/resources/guests'
-import { t } from '@/utils/i18n'
+import { t, tv } from '@/utils/i18n'
 
 const props = defineProps({
   reservation: { type: Object, required: true },

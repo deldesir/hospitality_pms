@@ -433,8 +433,9 @@ knowing the order tells you what to fix first.
    business date reaches the reservation's arrival date: *"Reservation
    \<name\> arrives on \<date\>; the business date is \<date\>."* A stay by
    the hour is the exception: it can begin once the calendar has reached its
-   date, so a room booked from 00:30 is taken at 00:30 even if the night audit
-   has not run. Its charge goes to the business date still open.
+   date, or up to an hour before its time when that is just after midnight. A
+   room booked from 00:30 is taken at 00:30 even if the night audit has not
+   run. Its charge goes to the business date still open.
 4. **The guest is not blacklisted.** Refused with the same blacklist message
    as section 5.
 5. **Identification has been captured**, if the property requires ID at
@@ -488,6 +489,22 @@ Any deposit already recorded against the reservation is moved onto the new
 folio automatically as a Deposit payment, so the guest is not asked to pay it
 a second time at the desk.
 
+### Selling hours around midnight
+
+A stay by the hour sold on the **Walk-in** page takes the date its hours fall
+on, by the hotel's clock. Its charge takes the business date that is open. The
+two differ when a room is sold between midnight and the night audit, or late in
+the evening after an audit done early.
+
+| Sold for two hours | Business date open | Date of the stay | Date of the charge |
+|---|---|---|---|
+| At 00:30 on 25 December, before the audit | 24 December | 25 December | 24 December |
+| At 23:50 on 24 December, after the audit | 25 December | 24 December | 25 December |
+
+The room is counted as taken for its real hours, and the summary before check-in
+shows the date of the stay. A stay by the night sold after midnight still
+arrives on the business date.
+
 ---
 
 ## 7. In house
@@ -498,6 +515,11 @@ summary tiles, and a link from each row through to that stay's folio and to
 checkout. It carries no room-change, extend or shorten action of its own —
 those, and adding a note to a stay, are still done in Desk against the
 Stay record.
+
+A stay by the hour shows the date and hour it ends, and **Time is up** once that
+hour has passed. Look for it here after midnight: until the night audit has run,
+a stay sold after midnight is dated tomorrow for the **Departures** page, which
+lists the business date.
 
 ### Room change
 

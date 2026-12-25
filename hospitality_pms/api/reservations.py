@@ -10,6 +10,7 @@ from frappe import _
 from frappe.utils import getdate
 
 from hospitality_pms.services import reservations as service
+from hospitality_pms.services import walk_in as walk_in_service
 from hospitality_pms.services.base import authorise_document, require_permission
 from hospitality_pms.services.property import resolve_operational_date, resolve_property
 from hospitality_pms.services.rates import get_rate_breakdown
@@ -154,14 +155,26 @@ def quote(
 	arrival_time: str | None = None,
 	departure_time: str | None = None,
 	blocks: int = 1,
+	walk_in: int = 0,
 ) -> dict:
 	"""Price a stay without creating anything.
 
 	The same service the reservation uses, so the quote a guest is given and
-	the amount they are charged cannot diverge.
+	the amount they are charged cannot diverge. With `walk_in` the dates are the
+	ones a walk-in sold now would get, so the screen shows the day of its hours.
 	"""
 	require_permission(RESERVATION_DOCTYPE, "read")
 	property_name = resolve_property(property)
+
+	if int(walk_in or 0):
+		arrival, departure = walk_in_service.stay_dates(
+			property_name,
+			departure,
+			rate_plan,
+			arrival_time=arrival_time or None,
+			departure_time=departure_time or None,
+			blocks=int(blocks or 1),
+		)
 
 	return get_rate_breakdown(
 		property_name,

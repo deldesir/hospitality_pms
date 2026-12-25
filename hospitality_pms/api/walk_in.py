@@ -60,6 +60,9 @@ def create_walk_in(
 	Both permissions are asserted up front: a walk-in creates a Reservation and
 	a Stay, and an agent who may do only one of those must be told so before any
 	inventory is touched.
+
+	A stay by the hour is asked for with the business date as its departure, and
+	the answer carries the calendar date its hours fall on.
 	"""
 	require_permission(RESERVATION_DOCTYPE, "create")
 	require_permission(STAY_DOCTYPE, "create")

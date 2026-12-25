@@ -528,6 +528,33 @@ class TestTheReception(RequestsCase):
 			self.assertEqual(frappe.db.get_value(REQUEST, name, "answered_by"), clerk)
 
 
+class TestTheNameOnAButton(IntegrationTestCase):
+	def short(self, language, **names):
+		return booking_offer.labels(frappe._dict(code="AC", **names), language)["short_label"]
+
+	def test_it_is_made_from_the_name_in_each_language(self):
+		names = {"label": "Deluxe AC", "label_ht": "Chanm klimatize", "label_fr": "Chambre climatisée"}
+		self.assertEqual(self.short("ht", **names), "Klimatize")
+		self.assertEqual(self.short("fr", **names), "Climatisée")
+		self.assertEqual(self.short(None, **names), "Deluxe AC")
+		self.assertEqual(booking_offer.labels(frappe._dict(code="AC", **names), "fr")["label"], "Chambre climatisée")
+
+	def test_the_one_the_hotel_wrote_serves_both_languages(self):
+		names = {"label": "Deluxe AC", "label_ht": "Chanm klimatize", "label_fr": "Chambre climatisée", "short_label": "Klim"}
+		self.assertEqual((self.short("ht", **names), self.short("fr", **names)), ("Klim", "Klim"))
+
+	def test_only_the_word_room_is_taken_away_and_ten_characters_are_left(self):
+		for name, short in (
+			("Chanm ak de kabann", "Ak de kaba"),
+			("Chambre", "Chambre"),
+			("Suite royale", "Suite roya"),
+			("Chambrette simple", "Chambrette"),
+			("CHAMBRE double", "Double"),
+		):
+			with self.subTest(name):
+				self.assertEqual(self.short("fr", label=name), short)
+
+
 class TestTheKey(RequestsCase):
 	tag = "RQKY"
 
@@ -542,6 +569,15 @@ class TestTheKey(RequestsCase):
 			make_channel(self.fixtures, self.prop, "RQKY-OTA", channel_type="OTA Direct")
 		with self.assertRaises(ConfigurationError):
 			make_channel(self.fixtures, self.prop, "RQKY-WEAK", request_key="secret")
+
+	def test_a_line_for_requests_needs_a_telephone(self):
+		silent = self.fixtures.property("RT", time_zone=ZONE, phone=None)
+		with self.assertRaises(ConfigurationError):
+			make_channel(self.fixtures, silent, f"RT-{self.tag}")
+		# a channel that takes none is not concerned
+		self.assertTrue(make_channel(self.fixtures, silent, f"RTPUSH-{self.tag}", takes_requests=0))
+		frappe.db.set_value("Property", silent, "phone", "+15550009998")
+		self.assertTrue(make_channel(self.fixtures, silent, f"RT-{self.tag}"))
 
 	def shown(self, *properties) -> tuple:
 		flags = {row["name"]: row["shows_booking_requests"] for row in properties_api.get_property_context()["properties"]}

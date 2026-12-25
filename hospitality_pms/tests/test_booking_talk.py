@@ -7,7 +7,7 @@ conversation against the real calls is in `test_booking_talk_service`.
 
 Every expected sentence is written out by hand, never read from the words files. Every reply
 of every test is measured on the way: at most three buttons, twenty characters each, no two
-alike.
+alike, and neither a price nor a room on the first line.
 
 It is Friday 25 December 2026, half past seven in the evening, unless a test says otherwise.
 A plain room costs 1 000 gourdes for a moment of two hours and 2 500 for a night; one with air
@@ -227,6 +227,12 @@ class Conversation(unittest.TestCase):
 		self.assertLessEqual(len(reply["text"]), 1024)
 		self.assertNotIn("{", reply["text"])
 		self.assertNotIn("None", reply["text"])
+		# The first line shows on a telephone lying on a table.
+		first = reply["text"].partition("\n")[0]
+		self.assertNotRegex(first, r"\d (goud|gourdes)\b")
+		for kind in self.hotel.kinds:
+			self.assertNotIn(kind["ht"], first)
+			self.assertNotIn(kind["fr"], first)
 
 	def guest(self, *messages, **values):
 		"""Send these one after the other; the reply to the last."""
@@ -264,7 +270,7 @@ class Conversation(unittest.TestCase):
 		}
 		return self.guest(*words[language])
 
-	SEE = {"ht": "Wè repons lan", "fr": "Voir la réponse"}
+	SEE = {"ht": "Wè nouvèl la", "fr": "Voir le message"}
 
 	def answered(self, language, *, name=None, night=False, state="confirmed", **values):
 		"""A request, the reception's answer, and what the guest reads when he asks for it."""
@@ -286,7 +292,7 @@ class TestTheScreensInCreole(Conversation):
 	def test_1_the_welcome(self):
 		self.reads(
 			self.guest("Bonjou"),
-			"""Bonjou, byenvini nan Hôtel Palmiers.
+			"""Bonswa, byenvini nan Hôtel Palmiers.
 			Ou bezwen yon chanm pou nuit la oswa pou yon moman?
 			Liy sa a otomatik. Se resepsyon an k ap konfime demann ou a.
 			Français : écrivez FR.""",
@@ -341,14 +347,14 @@ class TestTheScreensInCreole(Conversation):
 		self.reads(
 			self.guest("Aswè a"),
 			"""Men sa nou genyen pou ou.
-			Aswè a, 1 nuit. W ap kite demen anvan midi.
+			Aswè a, 1 nuit. W ap remèt chanm nan demen anvan midi.
 			Chanm senp: 2 500 goud
 			Chanm klimatize: 4 000 goud
 			Ki chanm ou vle?""",
 			("Senp, 2 500 G", "Klimatize, 4 000 G", "Plis nuit"),
 		)
 		self.reads(self.guest("Plis nuit"), "Konbyen nuit?", ("2 nuit", "3 nuit"))
-		self.assertIn("Aswè a, 3 nuit. W ap kite lendi 28 desanm anvan midi.\nChanm senp: 7 500 goud", self.guest("3 nuit")["text"])
+		self.assertIn("Aswè a, 3 nuit. W ap remèt chanm nan lendi 28 desanm anvan midi.\nChanm senp: 7 500 goud", self.guest("3 nuit")["text"])
 
 	def test_10_a_moment(self):
 		self.reads(
@@ -367,7 +373,7 @@ class TestTheScreensInCreole(Conversation):
 		self.reads(
 			self.guest("Bonjou", "Pou yon moman", "8è diswa"),
 			"""Nou regrèt sa, pa gen chanm lib pou lè sa a.
-			Premye chanm ki lib la se pou 9è30 diswa.""",
+			N ap gen yon chanm lib a 9è30 diswa.""",
 			("Yon lòt lè", "Pou nuit la", "Pale ak yon moun"),
 		)
 		self.reads(
@@ -404,7 +410,7 @@ class TestTheScreensInCreole(Conversation):
 	def test_13_the_request_has_left(self):
 		self.reads(
 			self.ask_a_moment(name="Jan"),
-			"""Mèsi, Jan. Demann ou a ale.
+			"""Mèsi, Jan. Nou voye demann ou a bay resepsyon an.
 			Sa poko yon rezèvasyon. Resepsyon an ap reponn ou isit la anvan 7è45 diswa.
 			Kòd ou: K7M4X""",
 			("Anile demann nan",),
@@ -416,7 +422,7 @@ class TestTheScreensInCreole(Conversation):
 		self.hotel.minutes_to_answer = 5
 		self.reads(
 			self.guest("Bonjou", "Pou nuit la", "Demen", "Senp, 2 500 G", "Jan", "Wi, voye l"),
-			"""Mèsi, Jan. Demann ou a ale.
+			"""Mèsi, Jan. Nou voye demann ou a bay resepsyon an.
 			Sa poko yon rezèvasyon.
 			Resepsyon an pa reponn sou liy sa a lannuit. L ap reponn ou isit la demen maten anvan 7è35.
 			Si se pou kounye a, pito w pase dirèkteman oswa rele +15550009999.
@@ -428,10 +434,10 @@ class TestTheScreensInCreole(Conversation):
 	def test_14_and_15_confirmed(self):
 		self.ask_a_moment(name="Jan")
 		self.hotel.confirm("2026-12-25T20:30")
-		self.reads(self.tick(), "Bonjou ankò, repons ou a rive.", ("Wè repons lan",))
+		self.reads(self.tick(), "Nou gen nouvèl pou ou.", ("Wè nouvèl la",))
 		self.reads(
-			self.guest("Wè repons lan"),
-			"""Demann ou a konfime, Jan. Kòd ou: K7M4X
+			self.guest("Wè nouvèl la"),
+			"""Rezèvasyon ou a konfime, Jan. Kòd ou: K7M4X
 			Chanm senp, jodi a, soti 8è pou rive 10è diswa
 			Pri: 1 000 goud, sou plas
 			N ap kenbe chanm nan pou ou jiska 8è30 diswa. Apre lè sa a, nou ka bay yon lòt moun li.
@@ -441,16 +447,17 @@ class TestTheScreensInCreole(Conversation):
 
 	def test_15_a_night_and_a_moment_without_a_name(self):
 		night = self.answered("ht", night=True)["text"].splitlines()
-		self.assertEqual(night[1:3], ["Chanm klimatize, aswè a, 1 nuit. W ap kite demen anvan midi.", "Pri: 4 000 goud, sou plas"])
+		self.assertEqual(night[1:3], ["Chanm klimatize, aswè a, 1 nuit. W ap remèt chanm nan demen anvan midi.", "Pri: 4 000 goud, sou plas"])
 		nameless = self.answered("ht")["text"].splitlines()
-		self.assertEqual((nameless[0], nameless[-1]), ("Demann ou a konfime. Kòd ou: K7M4X", "Lè w rive, bay kòd la nan resepsyon an."))
+		self.assertEqual((nameless[0], nameless[-1]), ("Rezèvasyon ou a konfime. Kòd ou: K7M4X", "Lè w rive, bay kòd la nan resepsyon an."))
 
 	def test_15_at_another_price(self):
 		self.reads(
 			self.answered("ht", name="Jan", total=1250),
-			"""Demann ou a konfime, Jan. Kòd ou: K7M4X
+			"""Rezèvasyon ou a konfime, Jan. Kòd ou: K7M4X
 			Chanm senp, jodi a, soti 8è pou rive 10è diswa
-			Gen yon ti chanjman. Pri a se 1 250 goud kounye a, li pa 1 000 goud ankò.
+			Gen yon ti chanjman.
+			Pri a se 1 250 goud kounye a, li pa 1 000 goud ankò.
 			Si sa pa bon pou ou, peze *Anile*.
 			N ap kenbe chanm nan pou ou jiska 8è30 diswa. Apre lè sa a, nou ka bay yon lòt moun li.
 			Lè w rive, bay non ou oswa kòd la nan resepsyon an.""",
@@ -460,18 +467,18 @@ class TestTheScreensInCreole(Conversation):
 	def test_16_refused(self):
 		self.reads(
 			self.answered("ht", name="Jan", state="declined"),
-			"Nou regrèt sa, Jan. Lotèl la pa ka pran demann K7M4X a.",
+			"Nou regrèt sa, Jan. Lotèl la pa ka pran demann ou a (K7M4X).",
 			("Yon lòt lè", "Pale ak yon moun"),
 		)
 		self.reads(
 			self.answered("ht", name="Jan", state="declined", reason="none_free"),
-			"""Nou regrèt sa, Jan. Lotèl la pa ka pran demann K7M4X a.
+			"""Nou regrèt sa, Jan. Lotèl la pa ka pran demann ou a (K7M4X).
 			Pa gen chanm lib ankò pou lè sa a.""",
 			("Yon lòt lè", "Pale ak yon moun"),
 		)
 		self.reads(
 			self.answered("ht", night=True, state="declined", reason="none_free"),
-			"""Nou regrèt sa, Jan. Lotèl la pa ka pran demann K7M4X a.
+			"""Nou regrèt sa, Jan. Lotèl la pa ka pran demann ou a (K7M4X).
 			Pa gen chanm lib ankò pou jou sa a.""",
 			("Yon lòt jou", "Pale ak yon moun"),
 		)
@@ -479,7 +486,7 @@ class TestTheScreensInCreole(Conversation):
 	def test_17_no_answer(self):
 		self.reads(
 			self.answered("ht", name="Jan", state="expired"),
-			"""Eskize nou, Jan. Resepsyon an poko reponn, kidonk demann K7M4X a pa konfime.
+			"""Eskize nou, Jan. Resepsyon an poko reponn, kidonk demann ou a (K7M4X) pa konfime.
 			Ou ka rele +15550009999, oswa pase dirèkteman, n a ba w sa ki lib.""",
 			("Eseye ankò", "Kite sa"),
 		)
@@ -488,14 +495,14 @@ class TestTheScreensInCreole(Conversation):
 	def test_a_room_given_back_because_nobody_came(self):
 		self.reads(
 			self.answered("ht", name="Jan", state="released"),
-			"Lè a pase, Jan, nou pa kenbe chanm nan ankò. Demann K7M4X a fèmen.",
+			"Lè a pase, Jan, nou pa kenbe chanm nan ankò. Demann ou a (K7M4X) fèmen.",
 			("Eseye ankò", "Kite sa"),
 		)
 
 	def test_18_cancelling(self):
 		self.ask_a_moment()
-		self.reads(self.guest("Anile demann nan"), "Ou vle anile demann K7M4X a?", ("Wi, anile l", "Non, kite l"), "soon")
-		self.reads(self.guest("Wi, anile l"), "Sa fèt, demann K7M4X a anile. Mèsi dèske w fè nou konnen.", then="end")
+		self.reads(self.guest("Anile demann nan"), "Ou vle anile demann ou a (K7M4X)?", ("Wi, anile l", "Non, kenbe l"), "soon")
+		self.reads(self.guest("Wi, anile l"), "Sa fèt, demann ou a (K7M4X) anile. Mèsi dèske w fè nou konnen.", then="end")
 		self.answered("ht")
 		self.hotel.answer("arrived")
 		self.reads(
@@ -515,7 +522,7 @@ class TestTheScreensInCreole(Conversation):
 		self.kept = None
 		self.reads(
 			self.guest("Bonjou"),
-			"Bonjou ankò. Demann K7M4X a toujou nan men resepsyon an. L ap reponn ou anvan 7è45 diswa.",
+			"Bonswa ankò. Demann ou a (K7M4X) toujou nan men resepsyon an. L ap reponn ou anvan 7è45 diswa.",
 			("Anile l", "Pale ak yon moun"),
 			"soon",
 		)
@@ -523,18 +530,18 @@ class TestTheScreensInCreole(Conversation):
 		self.kept = None
 		self.reads(
 			self.guest("Bonjou"),
-			"""Bonjou ankò, Jan. Rezèvasyon K7M4X a konfime.
+			"""Bonswa ankò, Jan. Rezèvasyon ou a (K7M4X) konfime.
 			Chanm senp, jodi a, soti 8è pou rive 10è diswa. N ap kenbe l pou ou jiska 8è30 diswa.""",
 			("Adrès la", "Anile l", "Pale ak yon moun"),
 		)
 		self.new()
 		self.hotel.standing = "call_only"
-		self.reads(self.guest("Bonjou"), "Bonjou. Pou yon chanm, tanpri rele resepsyon an nan +15550009999.", then="end")
+		self.reads(self.guest("Bonjou"), "Bonswa. Pou yon chanm, tanpri rele resepsyon an nan +15550009999.", then="end")
 
 	def test_20_the_wrong_turns(self):
 		self.guest("Bonjou", "Pou nuit la")
 		days = ("Aswè a", "Demen", "Yon lòt jou")
-		self.reads(self.guest(""), "Liy sa a li tèks sèlman. Ekri repons ou a, oswa rele +15550009999.", days)
+		self.reads(self.guest(""), "Sou liy sa a, nou ka li mesaj ekri sèlman. Ekri repons ou a, oswa rele +15550009999.", days)
 		self.reads(self.guest("???"), "Eskize nou, nou pa byen konprann.\nPou ki jou?", days)
 		self.reads(
 			self.guest("blabla"),
@@ -567,7 +574,7 @@ class TestTheScreensInCreole(Conversation):
 		)
 		self.reads(
 			self.guest("retounen", "Aswè a", "Senp, 2 500 G", "non"),
-			"""Tanpri ekri yon non. Yon prenon sifi.
+			"""Tanpri ekri yon non.
 			Sou ki non n ap mete demann nan? Yon prenon sifi.""",
 		)
 		self.new()
@@ -591,7 +598,7 @@ class TestTheScreensInFrench(Conversation):
 	def test_1_the_welcome(self):
 		self.reads(
 			self.guest("Bonjour"),
-			"""Bonjour et bienvenue. Ici Hôtel Palmiers.
+			"""Bonsoir. Hôtel Palmiers vous souhaite la bienvenue.
 			Il vous faut une chambre pour la nuit ou pour un moment ?
 			Cette ligne est automatique. C'est la réception qui confirme votre demande.
 			Kreyòl : ekri KR.""",
@@ -700,7 +707,7 @@ class TestTheScreensInFrench(Conversation):
 		self.reads(
 			self.guest("Bonjour", "Pour un moment", "20 h", "Simple, 1 000 G"),
 			"""À quel nom mettons-nous la demande ? Un prénom suffit.
-			Si vous préférez ne pas donner de nom, touchez *Sans nom*. Le code suffira.""",
+			Si vous préférez ne pas donner de nom, appuyez sur *Sans nom*. Le code suffira.""",
 			("Sans nom",),
 		)
 
@@ -743,9 +750,9 @@ class TestTheScreensInFrench(Conversation):
 	def test_14_and_15_confirmed(self):
 		self.ask_a_moment("fr", name="Jean")
 		self.hotel.confirm("2026-12-25T20:30")
-		self.reads(self.tick(), "Rebonjour, votre réponse est arrivée.", ("Voir la réponse",))
+		self.reads(self.tick(), "Nous avons du nouveau pour vous.", ("Voir le message",))
 		self.reads(
-			self.guest("Voir la réponse"),
+			self.guest("Voir le message"),
 			"""C'est confirmé, Jean. Votre code : K7M4X
 			Chambre simple, aujourd'hui de 20 h à 22 h
 			Prix : 1 000 gourdes, sur place
@@ -765,8 +772,9 @@ class TestTheScreensInFrench(Conversation):
 			self.answered("fr", name="Jean", total=1250),
 			"""C'est confirmé, Jean. Votre code : K7M4X
 			Chambre simple, aujourd'hui de 20 h à 22 h
-			Un petit changement. Le prix est maintenant de 1 250 gourdes, et non plus 1 000 gourdes.
-			Si cela ne vous convient pas, touchez *Annuler*.
+			Il y a un petit changement.
+			Le prix est maintenant de 1 250 gourdes, et non plus 1 000 gourdes.
+			Si cela ne vous convient pas, appuyez sur *Annuler*.
 			Nous gardons la chambre pour vous jusqu'à 20 h 30. Passé cette heure, elle peut être donnée à quelqu'un d'autre.
 			À l'arrivée, donnez votre nom ou le code à la réception.""",
 			("L'adresse", "Annuler"),
@@ -796,15 +804,15 @@ class TestTheScreensInFrench(Conversation):
 			self.answered("fr", name="Jean", state="expired"),
 			"""Excusez-nous, Jean. La réception n'a pas encore répondu, la demande K7M4X n'est donc pas confirmée.
 			Vous pouvez appeler le +15550009999 ou passer directement, nous vous donnerons ce qui est libre.""",
-			("Réessayer", "Laisser"),
+			("Réessayer", "Non, merci"),
 		)
-		self.reads(self.guest("Laisser"), "D'accord. Écrivez-nous quand vous voulez.", then="end")
+		self.reads(self.guest("Non, merci"), "D'accord. Écrivez-nous quand vous voulez.", then="end")
 
 	def test_a_room_given_back_because_nobody_came(self):
 		self.reads(
 			self.answered("fr", name="Jean", state="released"),
 			"L'heure est passée, Jean, nous ne gardons plus la chambre. La demande K7M4X est fermée.",
-			("Réessayer", "Laisser"),
+			("Réessayer", "Non, merci"),
 		)
 
 	def test_18_cancelling(self):
@@ -825,7 +833,7 @@ class TestTheScreensInFrench(Conversation):
 		self.new()
 		self.reads(
 			self.guest("Bonjour", "Pour la nuit", "annuler"),
-			"D'accord, on s'arrête là. Rien n'est parti à la réception. Écrivez-nous quand vous voulez.",
+			"D'accord, nous en restons là. Rien n'est parti à la réception. Écrivez-nous quand vous voulez.",
 			then="end",
 		)
 
@@ -834,7 +842,7 @@ class TestTheScreensInFrench(Conversation):
 		self.kept = None
 		self.reads(
 			self.guest("Bonjour"),
-			"Rebonjour. La demande K7M4X est toujours entre les mains de la réception. Elle vous répond avant 19 h 45.",
+			"Rebonsoir. La demande K7M4X est toujours entre les mains de la réception. Elle vous répond avant 19 h 45.",
 			("L'annuler", "Parler à quelqu'un"),
 			"soon",
 		)
@@ -842,13 +850,13 @@ class TestTheScreensInFrench(Conversation):
 		self.kept = None
 		self.reads(
 			self.guest("Bonjour"),
-			"""Rebonjour, Jean. La réservation K7M4X est confirmée.
+			"""Rebonsoir, Jean. La réservation K7M4X est confirmée.
 			Chambre simple, aujourd'hui de 20 h à 22 h. Nous la gardons pour vous jusqu'à 20 h 30.""",
 			("L'adresse", "L'annuler", "Parler à quelqu'un"),
 		)
 		self.new()
 		self.hotel.standing = "call_only"
-		self.reads(self.guest("Bonjour"), "Bonjour. Pour une chambre, merci d'appeler la réception au +15550009999.", then="end")
+		self.reads(self.guest("Bonjour"), "Bonsoir. Pour une chambre, merci d'appeler la réception au +15550009999.", then="end")
 
 	def test_20_the_wrong_turns(self):
 		self.guest("Bonjour", "Pour la nuit")
@@ -857,7 +865,7 @@ class TestTheScreensInFrench(Conversation):
 		self.reads(self.guest("blabla"), "Excusez-nous, nous n'avons pas bien compris.\nPour quel jour ?", days)
 		self.reads(
 			self.guest("blabla"),
-			"""Nous n'avons toujours pas compris. Touchez un des boutons, ou écrivez *réception* pour parler à quelqu'un.
+			"""Nous n'avons toujours pas compris. Appuyez sur un des boutons, ou écrivez *réception* pour parler à quelqu'un.
 			Pour quel jour ?""",
 			days,
 		)
@@ -883,7 +891,7 @@ class TestTheScreensInFrench(Conversation):
 		)
 		self.reads(
 			self.guest("retour", "Ce soir", "Simple, 2 500 G", "7"),
-			"""Merci d'écrire un nom. Un prénom suffit.
+			"""Merci d'écrire un nom.
 			À quel nom mettons-nous la demande ? Un prénom suffit.""",
 		)
 		self.new()
@@ -951,7 +959,7 @@ class TestTheWayRound(Conversation):
 
 	def test_back(self):
 		self.guest("Bonjou", "Pou yon moman", "Pita jodi a", "8è diswa", "Senp, 1 000 G", "Jan")
-		for beginning in ("Sou ki non", "Men sa nou genyen", "A ki lè?", "Ki lè w ap vini?", "Bonjou, byenvini", "Bonjou, byenvini"):
+		for beginning in ("Sou ki non", "Men sa nou genyen", "A ki lè?", "Ki lè w ap vini?", "Bonswa, byenvini", "Bonswa, byenvini"):
 			self.assertTrue(self.guest("retounen")["text"].startswith(beginning), beginning)
 
 	def test_back_from_a_detour(self):
@@ -993,7 +1001,7 @@ class TestTheWayRound(Conversation):
 		self.ask_a_moment(name="Jan")
 		self.assertTrue(self.guest("FR")["text"].startswith("Merci, Jan. Votre demande est partie."))
 		self.hotel.confirm("2026-12-25T20:30")
-		self.assertTrue(self.guest("KR")["text"].startswith("Demann ou a konfime, Jan."))
+		self.assertTrue(self.guest("KR")["text"].startswith("Rezèvasyon ou a konfime, Jan."))
 		self.assertTrue(self.guest("FR")["text"].startswith("C'est confirmé, Jan."))
 
 	def test_a_price_asked_in_the_middle(self):
@@ -1009,16 +1017,16 @@ class TestTheWayRound(Conversation):
 		self.assertEqual(self.hotel.messages, [("Mwen gen yon machin", "K7M4X"), ("Li gwo", "K7M4X")])
 		self.assertEqual(self.tick()["text"], "")
 		self.hotel.confirm("2026-12-25T20:30")
-		self.assertEqual(self.tick()["text"], "Bonjou ankò, repons ou a rive.")
+		self.assertEqual(self.tick()["text"], "Nou gen nouvèl pou ou.")
 
 	def test_a_person_or_a_cancel_as_the_very_first_word(self):
 		self.assertTrue(self.guest("resepsyon")["text"].startswith("Pou pale ak resepsyon an"))
 		self.new()
 		self.ask_a_moment()
 		self.kept = None
-		self.assertEqual(self.guest("anile")["text"], "Ou vle anile demann K7M4X a?")
+		self.assertEqual(self.guest("anile")["text"], "Ou vle anile demann ou a (K7M4X)?")
 		self.new()
-		self.assertTrue(self.guest("anile")["text"].startswith("Bonjou, byenvini"))      # there is nothing to cancel
+		self.assertTrue(self.guest("anile")["text"].startswith("Bonswa, byenvini"))      # there is nothing to cancel
 
 	def test_a_sixth_message_is_told_to_call(self):
 		self.guest("Bonjou", "moun", "a", "b", "c", "d", "e")
@@ -1066,8 +1074,8 @@ class TestWaiting(Conversation):
 		self.assertEqual(self.tick(), {**silent, "then": "later"})      # 19:50
 		for _time in range(7):
 			self.assertEqual(self.tick(5), {**silent, "then": "later"})   # until 20:25
-		self.assertEqual(self.tick(5)["text"], "Bonjou ankò, repons ou a rive.")
-		self.assertTrue(self.guest("Wè repons lan")["text"].startswith("Eskize nou, Jan."))
+		self.assertEqual(self.tick(5)["text"], "Nou gen nouvèl pou ou.")
+		self.assertTrue(self.guest("Wè nouvèl la")["text"].startswith("Eskize nou, Jan."))
 
 	def test_a_whole_night_stays_within_the_turns_of_a_conversation(self):
 		self.hotel.now = self.hotel.now.replace(hour=22)
@@ -1083,10 +1091,10 @@ class TestWaiting(Conversation):
 	def test_a_message_comes_through_while_waiting(self):
 		self.ask_a_moment()
 		for words in ("mèsi", "???"):
-			self.assertIn("Demann K7M4X a toujou nan men resepsyon an.", self.guest(words)["text"])
+			self.assertIn("Demann ou a (K7M4X) toujou nan men resepsyon an.", self.guest(words)["text"])
 		self.assertEqual(self.tick()["then"], "soon")
 		self.hotel.confirm("2026-12-25T20:30")                        # answered, and he writes before the next reading
-		self.assertTrue(self.guest("???")["text"].startswith("Demann ou a konfime."))
+		self.assertTrue(self.guest("???")["text"].startswith("Rezèvasyon ou a konfime."))
 
 	def test_the_notice_says_nothing_and_is_the_same_for_every_answer(self):
 		notices = set()
@@ -1117,14 +1125,14 @@ class TestWaiting(Conversation):
 		self.hotel.now += dt.timedelta(hours=5)
 		self.assertTrue(self.guest("Bonjou")["text"].startswith("Nou regrèt sa, Jan."))
 		self.kept = None
-		self.assertTrue(self.guest("Bonjou")["text"].startswith("Bonjou, byenvini"))
+		self.assertTrue(self.guest("Bonjou")["text"].startswith("Bonswa, byenvini"))
 
 	def test_an_answer_opened_hours_later(self):
 		self.ask_a_moment(name="Jan")
 		self.hotel.confirm("2026-12-25T20:30")
 		self.tick()
 		self.hotel.now += dt.timedelta(minutes=50)
-		self.assertTrue(self.guest("Wè repons lan")["text"].startswith("Demann ou a konfime, Jan. Kòd ou: K7M4X"))
+		self.assertTrue(self.guest("Wè nouvèl la")["text"].startswith("Rezèvasyon ou a konfime, Jan. Kòd ou: K7M4X"))
 
 	def test_after_the_answer_the_line_never_writes_first(self):
 		self.assertEqual(self.answered("ht")["then"], "wait")
@@ -1142,7 +1150,7 @@ class TestWaiting(Conversation):
 			self.assertEqual(self.tick(), {"text": "", "choices": [], "then": "soon"})
 		self.kept = None
 		self.hotel.confirm("2026-12-25T20:30")
-		self.assertEqual(self.tick()["choices"], ["Wè repons lan"])
+		self.assertEqual(self.tick()["choices"], ["Wè nouvèl la"])
 		self.new()
 		self.assertEqual(self.tick(), {"text": "", "choices": [], "then": "end"})
 
@@ -1170,6 +1178,43 @@ class TestWaiting(Conversation):
 				self.assertIn(TEL, lines[3])
 
 
+	def test_a_guest_who_asks_again_while_nobody_answers(self):
+		"""What he was told when the request left, and no hour at which nobody will be there."""
+		for hour, kind, creole_says, french_says in (
+			(23, "now", "Resepsyon an pa reponn sou liy sa a lannuit.", "La réception ne répond pas sur cette ligne la nuit."),
+			(6, "now", "Resepsyon an pa reponn sou liy sa a kounye a.", "La réception ne répond pas sur cette ligne pour l'instant."),
+			(
+				23,
+				"tomorrow",
+				"Resepsyon an pa reponn sou liy sa a lannuit. L ap reponn ou isit la demen maten anvan 7è45.",
+				"La réception ne répond pas sur cette ligne la nuit. Elle vous répondra ici demain matin avant 7 h 45.",
+			),
+		):
+			for language, words in (
+				("ht", {"now": ("Pou yon moman", "Kounye a", "Senp, 1 000 G"), "tomorrow": ("Pou nuit la", "Demen", "Senp, 2 500 G")}),
+				("fr", {"now": ("Pour un moment", "Maintenant", "Simple, 1 000 G"), "tomorrow": ("Pour la nuit", "Demain", "Simple, 2 500 G")}),
+			):
+				with self.subTest(hour=hour, kind=kind, language=language):
+					self.new()
+					self.hotel.now = self.hotel.now.replace(hour=hour, minute=0)
+					self.guest(HELLO[language], *words[kind], "Jan", "wi" if language == "ht" else "oui")
+					self.assertEqual(
+						self.guest("???")["text"],
+						{
+							"ht": f"Demann ou a (K7M4X) toujou nan men resepsyon an. {creole_says}",
+							"fr": f"La demande K7M4X est toujours entre les mains de la réception. {french_says}",
+						}[language],
+					)
+
+	def test_the_desk_that_closes_while_a_request_waits(self):
+		"""Sent at five to ten, due at ten past: at ten o'clock that hour is no longer promised."""
+		self.hotel.now = self.hotel.now.replace(hour=21, minute=55)
+		self.guest("Bonjou", "Pou nuit la", "Demen", "Senp, 2 500 G", "Jan", "Wi, voye l")
+		self.assertTrue(self.guest("???")["text"].endswith("L ap reponn ou anvan 10è10 diswa."))
+		self.hotel.now += dt.timedelta(minutes=5)
+		self.assertTrue(self.guest("???")["text"].endswith("Resepsyon an pa reponn sou liy sa a lannuit."))
+
+
 class TestBetweenTwoScreens(Conversation):
 	"""The hotel does not stand still while a guest makes up his mind."""
 
@@ -1178,7 +1223,8 @@ class TestBetweenTwoScreens(Conversation):
 		self.hotel.kinds[0]["moment"] = 1250
 		self.reads(
 			self.guest("Wi, voye l"),
-			"""Gen yon ti chanjman. Pri a se 1 250 goud kounye a, li pa 1 000 goud ankò.
+			"""Gen yon ti chanjman.
+			Pri a se 1 250 goud kounye a, li pa 1 000 goud ankò.
 			Men sa nou genyen pou ou.
 			Jodi a, soti 8è pou rive 10è diswa (2 èdtan)
 			Chanm senp: 1 250 goud
@@ -1213,7 +1259,7 @@ class TestBetweenTwoScreens(Conversation):
 		self.ask_a_moment(name="Jan")
 		self.reads(
 			self.guest("moman"),
-			"Demann K7M4X a toujou nan men resepsyon an. L ap reponn ou anvan 7è45 diswa.",
+			"Demann ou a (K7M4X) toujou nan men resepsyon an. L ap reponn ou anvan 7è45 diswa.",
 			("Anile l", "Pale ak yon moun"),
 			"soon",
 		)
@@ -1221,7 +1267,7 @@ class TestBetweenTwoScreens(Conversation):
 		self.new()
 		self.guest("Bonjou", "Pou yon moman", "8è diswa", "Senp, 1 000 G", "Jan")
 		self.hotel.request("elsewhere", "moment", "2026-12-25", "20:00", 0, "S", "Jan", "ht", 1000)
-		self.assertIn("Demann K7M4X a toujou", self.guest("Wi, voye l")["text"])
+		self.assertIn("Demann ou a (K7M4X) toujou", self.guest("Wi, voye l")["text"])
 		self.assertEqual(len(self.hotel.requests), 1)
 
 	def test_a_new_request_after_a_refusal_keeps_the_name(self):
@@ -1237,9 +1283,19 @@ class TestBetweenTwoScreens(Conversation):
 
 	def test_a_request_kept_after_all(self):
 		self.ask_a_moment()
-		self.assertIn("Demann K7M4X a toujou nan men resepsyon an.", self.guest("anile", "non")["text"])
+		self.assertIn("Demann ou a (K7M4X) toujou nan men resepsyon an.", self.guest("anile", "non")["text"])
 		self.answered("fr")
 		self.assertIn("La réservation K7M4X est confirmée.", self.guest("Annuler", "Non, la garder")["text"])
+
+	def test_no_thank_you(self):
+		"""Written without its comma, or in Creole, where the button is there to be tapped."""
+		self.answered("fr", state="expired")
+		self.assertEqual(self.guest("non merci")["text"], "D'accord. Écrivez-nous quand vous voulez.")
+		self.answered("ht", state="released")
+		self.assertEqual(self.guest("Non, mèsi")["text"], "Dakò. Ekri nou lè w vle.")
+		self.ask_a_moment()
+		self.guest("anile", "non mèsi")
+		self.assertEqual(self.hotel.requests[-1]["state"], "waiting")
 
 	def test_more_nights_than_the_hotel_takes_leads_to_a_person(self):
 		self.assertTrue(self.guest("Bonjou", "Pou nuit la", "Aswè a", "Plis nuit", "10")["text"].startswith("Pou pale ak"))
@@ -1268,9 +1324,9 @@ class TestTheSameCallTwice(Conversation):
 
 	def test_a_button_tapped_again_later_is_answered(self):
 		self.ask_a_moment()
-		self.guest("Anile demann nan", "Non, kite l")
+		self.guest("Anile demann nan", "Non, kenbe l")
 		self.hotel.now += dt.timedelta(seconds=16)
-		self.assertIn("Demann K7M4X a toujou", self.guest("Non, kite l")["text"])
+		self.assertIn("Demann ou a (K7M4X) toujou", self.guest("Non, kenbe l")["text"])
 
 	def test_a_button_tapped_twice_is_not_an_answer_to_the_next_question(self):
 		self.guest("Bonjou", "Pou yon moman", "8è diswa", "Senp, 1 000 G")
@@ -1284,12 +1340,65 @@ class TestTheSameCallTwice(Conversation):
 
 
 class TestTheClock(Conversation):
+	def at(self, hours):
+		hour, minute = map(int, hours.split(":"))
+		self.hotel.now = self.hotel.now.replace(hour=hour, minute=minute)
+
+	def test_good_morning_until_noon_and_good_evening_from_then_on(self):
+		for hours, in_creole, in_french in (
+			("00:00", "Bonswa", "Bonsoir"),
+			("04:59", "Bonswa", "Bonsoir"),
+			("05:00", "Bonjou", "Bonjour"),
+			("11:59", "Bonjou", "Bonjour"),
+			("12:00", "Bonswa", "Bonsoir"),
+			("23:59", "Bonswa", "Bonsoir"),
+		):
+			for heard, welcome, call_us in (
+				("Bonjou", f"{in_creole}, byenvini nan Hôtel Palmiers.", f"{in_creole}. Pou yon chanm,"),
+				("Bonjour", f"{in_french}. Hôtel Palmiers vous souhaite la bienvenue.", f"{in_french}. Pour une chambre,"),
+			):
+				with self.subTest(hours=hours, heard=heard):
+					self.new()
+					self.at(hours)
+					self.assertEqual(self.guest(heard)["text"].splitlines()[0], welcome)
+					self.new()
+					self.at(hours)
+					self.hotel.standing = "call_only"
+					self.assertTrue(self.guest(heard)["text"].startswith(call_us))
+
+	def test_welcome_back_in_the_morning_and_in_the_evening(self):
+		for language, in_the_morning, in_the_evening in (
+			("ht", "Bonjou ankò, Jan. Rezèvasyon ou a (K7M4X) konfime.", "Bonswa ankò, Jan. Rezèvasyon ou a (K7M4X) konfime."),
+			("fr", "Rebonjour, Jan. La réservation K7M4X est confirmée.", "Rebonsoir, Jan. La réservation K7M4X est confirmée."),
+		):
+			for hours, said in (("11:59", in_the_morning), ("12:00", in_the_evening)):
+				with self.subTest(language=language, hours=hours):
+					self.answered(language, name="Jan")
+					self.kept = None
+					self.at(hours)
+					self.assertEqual(self.guest(HELLO[language])["text"].splitlines()[0], said)
+
+	def test_every_greeting_is_understood_at_every_hour(self):
+		for hour in range(24):
+			for heard, question in (
+				("bonjou", "Ou bezwen yon chanm pou nuit la oswa pou yon moman?"),
+				("Bonswa!", "Ou bezwen yon chanm pou nuit la oswa pou yon moman?"),
+				("bonjour", "Il vous faut une chambre pour la nuit ou pour un moment ?"),
+				("Bonsoir", "Il vous faut une chambre pour la nuit ou pour un moment ?"),
+			):
+				with self.subTest(hour=hour, heard=heard):
+					self.new()
+					self.at(f"{hour}:10")
+					self.assertEqual(self.guest(heard)["text"].splitlines()[1], question)
+					self.guest("1")                                        # in the middle, it begins again
+					self.assertEqual(self.guest(heard)["text"].splitlines()[1], question)
+
 	def test_half_an_hour_later_the_question_is_forgotten(self):
 		self.guest("Bonjou", "Pou nuit la")
 		self.hotel.now += dt.timedelta(minutes=30)
 		self.assertIn("Aswè a, 1 nuit.", self.guest("Aswè a")["text"])
 		self.hotel.now += dt.timedelta(minutes=31)
-		self.assertTrue(self.guest("Senp, 2 500 G")["text"].startswith("Bonjou, byenvini"))
+		self.assertTrue(self.guest("Senp, 2 500 G")["text"].startswith("Bonswa, byenvini"))
 
 	def test_a_message_held_up_on_the_way_does_not_answer_an_old_question(self):
 		self.guest("Bonjou", "Pou yon moman")
@@ -1315,7 +1424,7 @@ class TestTheClock(Conversation):
 	def test_a_night_at_half_past_midnight(self):
 		"""Until Friday is closed the hotel still sells it. Every other day is named by its date."""
 		self.after_midnight("ht", FRIDAY)
-		self.assertIn("Aswè a, 1 nuit. W ap kite samdi 26 desanm anvan midi.", self.guest("Bonjou", "Pou nuit la", "Aswè a")["text"])
+		self.assertIn("Aswè a, 1 nuit. W ap remèt chanm nan samdi 26 desanm anvan midi.", self.guest("Bonjou", "Pou nuit la", "Aswè a")["text"])
 		self.after_midnight("fr", FRIDAY + dt.timedelta(days=1))
 		self.assertIn(
 			"Samedi 26 décembre, 1 nuit. Départ dimanche 27 décembre avant midi.",
@@ -1395,7 +1504,7 @@ class TestAnythingAtAll(Conversation):
 	WORDS = (
 		"", "???", "1", "2", "3", "26", "8è", "8è diswa", "20h30", "demen", "demen 3è", "samdi", "kounye a", "aswè a", "maten", "2 nuit",
 		"senp", "Jan", "wi", "non", "anile", "moun", "pri", "adrès", "nuit", "moman", "retounen", "FR", "KR", "Bonjou", "bonjour",
-		"stop", "blabla",
+		"bonswa", "bonsoir", "non merci", "stop", "blabla",
 	)  # fmt: skip
 
 	def happens(self, chance):
@@ -1418,8 +1527,13 @@ class TestAnythingAtAll(Conversation):
 			chance = random.Random(seed)
 			self.setUp()
 			self.hotel.now += dt.timedelta(minutes=chance.randrange(24 * 60))
-			heard, choices, then = ["Bonjou"], [], "end"
-			reply = self.guest("Bonjou")
+			greeting = chance.choice(("Bonjou", "Bonswa", "Bonjour", "Bonsoir"))
+			heard, choices, then = [greeting], [], "end"
+			reply = self.guest(greeting)
+			morning = 5 <= self.hotel.now.hour < 12
+			in_creole = greeting in ("Bonjou", "Bonswa")
+			answered = ("Bonjou," if morning else "Bonswa,") if in_creole else ("Bonjour." if morning else "Bonsoir.")
+			self.assertTrue(reply["text"].startswith(answered), (greeting, self.hotel.now))
 			for _turn in range(25):
 				choices = reply["choices"] or choices
 				self.happens(chance)

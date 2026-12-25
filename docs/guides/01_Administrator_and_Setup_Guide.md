@@ -671,15 +671,19 @@ they are still confirmed on arrival.
 
 To open a channel for requests:
 
-1. Create a Channel with **Channel Type** Website and tick **Takes Booking
+1. Fill in **Phone** on the Property, and its address. The messages to guests ask
+   them to call that number, so a channel for requests is not saved without it.
+2. Create a Channel with **Channel Type** Website and tick **Takes Booking
    Requests**. The three sync boxes are cleared, because nothing is pushed to a
    caller.
-2. Save. The **Caller's Key** is made and shown once, as `<channel code>:<key>`.
+3. Save. The **Caller's Key** is made and shown once, as `<channel code>:<key>`.
    Copy it into the calling service. To replace a key, clear the field and save.
-3. Have at least one rate plan of kind Night, and one of kind Hourly for stays
+4. Have at least one rate plan of kind Night, and one of kind Hourly for stays
    by the hour. A kind of stay without a plan is answered `closed`.
-4. Optional: add room mappings. Only the mapped room types are then offered,
-   under the guest names written there in Creole and French.
+5. Optional: add room mappings. Only the mapped room types are then offered,
+   under the guest names written there in Creole and French. Left empty, **Short
+   Name** is made from the name in each language without its first word "Chanm" or
+   "Chambre", cut at ten characters; one that is written serves both languages.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -806,9 +810,10 @@ A wrong key answers 401, too many calls 429, and a fault of the app 500 with
 
 A messaging tool that only carries messages needs no words and no logic of its
 own. It passes on what the guest writes, and `talk` answers with what to say, in
-Creole or in French, using the six calls above. Before opening it, give the
-property a telephone and an address: several messages send the guest there. Give
-the room mappings their guest names and a short label, which are the buttons.
+Creole or in French, using the six calls above. Before opening it, give the room
+mappings their guest names: the buttons carry the short name of each room and its
+price. The line greets with "Bonjou" or "Bonjour" from 05:00 to noon on the
+property's clock, and with "Bonswa" or "Bonsoir" the rest of the time.
 
 The tool sends, with the same header:
 
@@ -847,8 +852,8 @@ waiting for the tick.
 
 While a request waits for the reception, `then` is `soon` for 20 minutes and
 `later` after that, for 16 hours at most. When the reception has answered, or has
-not answered in time, the guest gets a notice that says only that his answer has
-arrived. The answer itself comes when he asks for it, so that nothing shows on a
+not answered in time, the guest gets a notice that says only that there is news
+for him. The news itself comes when he asks for it, so that nothing shows on a
 telephone lying on a table. After it, the line never writes first.
 
 The guest can write instead of tapping, and at any step ask for the prices, the

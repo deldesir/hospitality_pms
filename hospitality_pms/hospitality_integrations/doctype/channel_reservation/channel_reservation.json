@@ -41,6 +41,21 @@
   "currency",
   "amount_col",
   "commission_amount",
+  "request_section",
+  "request_state",
+  "stay_kind",
+  "arrival_time",
+  "departure_time",
+  "language",
+  "message",
+  "request_col",
+  "answer_due_by",
+  "held_until",
+  "confirmed_total",
+  "decline_reason",
+  "answered_by",
+  "shown_state",
+  "call_only",
   "timing_section",
   "received_on",
   "timing_col",
@@ -123,7 +138,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Message Type",
-   "options": "New\nModify\nCancel",
+   "options": "New\nModify\nCancel\nMessage",
    "reqd": 1
   },
   {
@@ -184,7 +199,8 @@
    "fieldname": "guest_phone",
    "fieldtype": "Data",
    "label": "Guest Phone",
-   "options": "Phone"
+   "options": "Phone",
+   "search_index": 1
   },
   {
    "fieldname": "stay_section",
@@ -270,6 +286,115 @@
    "label": "Commission Amount"
   },
   {
+   "description": "Only for a request sent through a channel that takes booking requests. Empty on a booking from a travel site.",
+   "fieldname": "request_section",
+   "fieldtype": "Section Break",
+   "label": "Booking Request"
+  },
+  {
+   "columns": 2,
+   "fieldname": "request_state",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Request State",
+   "options": "\nWaiting\nConfirmed\nDeclined\nExpired\nCancelled\nReleased",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "stay_kind",
+   "fieldtype": "Select",
+   "label": "Stay Kind",
+   "options": "\nNight\nHourly",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "arrival_time",
+   "fieldtype": "Time",
+   "label": "Arrival Time",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "description": "On the next day when it is not after the arrival time.",
+   "fieldname": "departure_time",
+   "fieldtype": "Time",
+   "label": "Departure Time",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "language",
+   "fieldtype": "Data",
+   "label": "Language",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "message",
+   "fieldtype": "Small Text",
+   "label": "Message",
+   "read_only": 1
+  },
+  {
+   "fieldname": "request_col",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 2,
+   "fieldname": "answer_due_by",
+   "fieldtype": "Datetime",
+   "label": "Answer Due By",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "held_until",
+   "fieldtype": "Datetime",
+   "label": "Held Until",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "confirmed_total",
+   "fieldtype": "Currency",
+   "label": "Total at Confirmation",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "decline_reason",
+   "fieldtype": "Data",
+   "label": "Decline Reason",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "answered_by",
+   "fieldtype": "Link",
+   "label": "Answered By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "shown_state",
+   "fieldtype": "Data",
+   "label": "State Shown to the Guest",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "default": "0",
+   "fieldname": "call_only",
+   "fieldtype": "Check",
+   "label": "This Number Must Call",
+   "read_only": 1
+  },
+  {
    "fieldname": "timing_section",
    "fieldtype": "Section Break",
    "label": "Timing"
@@ -313,7 +438,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-08 17:19:09.738235",
+ "modified": "2026-12-25 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hospitality Integrations",
  "name": "Channel Reservation",

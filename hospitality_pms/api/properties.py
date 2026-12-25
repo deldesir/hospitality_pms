@@ -8,6 +8,7 @@ property configuration is maintained in Desk.
 import frappe
 
 from hospitality_pms.services.base import require_permission
+from hospitality_pms.services.booking_callers import properties_with_a_caller
 from hospitality_pms.services.property import (
 	get_default_property,
 	get_permitted_properties,
@@ -52,6 +53,9 @@ def get_property_context() -> dict:
 		fields=list(CONTEXT_FIELDS),
 		order_by="property_name",
 	)
+	with_a_caller = properties_with_a_caller(permitted)
+	for row in properties:
+		row["takes_booking_requests"] = int(row["name"] in with_a_caller)
 
 	return {
 		"properties": properties,

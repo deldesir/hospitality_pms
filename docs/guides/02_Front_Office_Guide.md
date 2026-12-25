@@ -26,6 +26,7 @@ The front office works in two places:
 |---|---|---|
 | Dashboard | `/pms` | A landing page showing your session, language and role count. No operational data yet. |
 | Availability | `/pms/availability` | Search what can be sold for a date range (section 2). |
+| Requests | `/pms/requests` | Booking requests sent from outside, to confirm or decline (section 3). |
 | Reservations | `/pms/reservations` | The filtered reservation list (section 3). |
 | New reservation | `/pms/reservations/new` | Search or quote-and-book a stay for an existing or walk-in guest (section 3). |
 | Reservation | `/pms/reservations/:id` | One reservation: its rooms, rate breakdown, and Confirm / Guarantee / Check In / Cancel buttons (sections 3–4). |
@@ -226,6 +227,36 @@ requires a guarantee type — you cannot guarantee with "None". The frontend's
 Guarantee button currently always submits "Credit Card"; if the actual
 guarantee is something else, correct it in Desk.
 
+### Answering a booking request
+
+When the hotel takes requests from its website or a messaging line, a new one
+shows as a strip at the top of every page, with the room, the hours and the
+minutes left to answer. The menu shows how many wait. **Requests** lists them,
+the one due soonest first. A hotel that takes no such requests sees none of this.
+
+- **Confirm** makes the reservation and holds the room, under the same check as
+  any booking. If the last room has just gone, the request is declined and the
+  guest is told. If the price has changed since the guest saw it, both prices are
+  shown and nothing is booked until you confirm at the new one.
+- **Decline** refuses it.
+- A request nobody answers expires by itself and can no longer be confirmed.
+  Until you confirm, no room is held: a guest at the desk may take the last one.
+
+A stay by the hour may come without a name. The reservation is then made for
+"Guest" and the code of the request, and you write the name when the guest
+arrives. The guest finds the booking with this code, which is also the external
+reference of the reservation.
+
+**Guests who are late** lists the confirmed guests who have not come by the hour
+their room was held until. **Release the room** cancels the reservation and puts the
+room back on sale. Nothing is released by itself, and a guest who comes late can
+still be checked in until you do. Release or check in each of them before the
+night audit, which stops on an arrival left open.
+
+**Accept only calls**, beside a request, a late guest or a message, refuses the
+next requests of that number, and asks the guest to telephone. The number then
+appears at the bottom of the page, where **Accept requests again** lifts it.
+
 ---
 
 ## 4. Changing and cancelling
@@ -397,7 +428,10 @@ knowing the order tells you what to fix first.
    if required) it first.
 3. **The arrival date is due.** You cannot check in before the property's
    business date reaches the reservation's arrival date: *"Reservation
-   \<name\> arrives on \<date\>; the business date is \<date\>."*
+   \<name\> arrives on \<date\>; the business date is \<date\>."* A stay by
+   the hour is the exception: it can begin once the calendar has reached its
+   date, so a room booked from 00:30 is taken at 00:30 even if the night audit
+   has not run. Its charge goes to the business date still open.
 4. **The guest is not blacklisted.** Refused with the same blacklist message
    as section 5.
 5. **Identification has been captured**, if the property requires ID at

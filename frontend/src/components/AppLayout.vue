@@ -27,6 +27,8 @@
         <span class="truncate text-base font-semibold text-white">{{ t('app.name') }}</span>
       </div>
 
+      <BookingRequestSignal />
+
       <!--
         No global search bar here.
 
@@ -56,6 +58,7 @@ import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import AppSidebar from '@/components/AppSidebar.vue'
+import BookingRequestSignal from '@/components/BookingRequestSignal.vue'
 import { t } from '@/utils/i18n'
 
 const drawerOpen = ref(false)

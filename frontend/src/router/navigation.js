@@ -14,6 +14,9 @@
  * server decides what a user may actually do (Roles Matrix section 2). An
  * entry with no `roles` is visible to every authenticated user.
  *
+ * `needs` names a flag of the property context: the entry is left out at a
+ * property without it.
+ *
  * An entry has either `to` (a Vue route) or `href` (an external target such as
  * a Desk workspace), never both.
  */
@@ -29,7 +32,7 @@ const GUEST_FACING_ROLES = [
   'System Manager',
 ]
 
-const FRONT_DESK_ROLES = [
+export const FRONT_DESK_ROLES = [
   'Front Office Agent',
   'Front Office Manager',
   'Hotel Manager',
@@ -93,6 +96,17 @@ export const navigation = [
     to: { name: 'Departures' },
     icon: 'log-out',
     group: 'front_desk',
+  },
+  {
+    // Asked for from outside and not yet a booking: it comes before the list
+    // of reservations because somebody is waiting for the answer.
+    key: 'booking_requests',
+    labelKey: 'nav.booking_requests',
+    to: { name: 'BookingRequests' },
+    icon: 'message-circle',
+    roles: FRONT_DESK_ROLES,
+    needs: 'takes_booking_requests',
+    group: 'bookings',
   },
   {
     key: 'reservations',
@@ -225,10 +239,11 @@ export const navigation = [
   },
 ]
 
-/** Sections the given session may see. */
-export function visibleNavigation(session) {
+/** Sections the given session may see, at the given property. */
+export function visibleNavigation(session, property = null) {
   return navigation.filter((item) => {
     if (item.external && !session.state.hasDeskAccess) return false
+    if (item.needs && !property?.[item.needs]) return false
     if (!item.roles?.length) return true
 
     return session.hasRole(item.roles)
@@ -242,8 +257,8 @@ export function visibleNavigation(session) {
  * rendered as an empty heading — a housekeeper should not be shown a "Front
  * desk" label with no links under it.
  */
-export function visibleNavigationGroups(session) {
-  const items = visibleNavigation(session)
+export function visibleNavigationGroups(session, property = null) {
+  const items = visibleNavigation(session, property)
 
   return NAVIGATION_GROUPS.map((group) => ({
     ...group,

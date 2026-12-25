@@ -42,7 +42,7 @@ from hospitality_pms.services.exceptions import (
 	throw,
 )
 from hospitality_pms.services.guests import assert_not_blacklisted, ensure_customer, sync_customer_room
-from hospitality_pms.services.property import get_business_date, get_property
+from hospitality_pms.services.property import get_business_date, get_local_now, get_property
 
 STAY_DOCTYPE = "Stay"
 
@@ -151,7 +151,9 @@ def check_in(
 		)
 
 	_assert_reservation_ready(reservation_doc)
-	_assert_arrival_is_due(reservation_doc, line.arrival_date)
+	_assert_arrival_is_due(
+		reservation_doc, line.arrival_date, by_the_hour=line.get("stay_kind") in short_stay.SHORT_KINDS
+	)
 
 	if reservation_doc.guest:
 		assert_not_blacklisted(reservation_doc.guest)
@@ -373,7 +375,7 @@ def _assert_reservation_ready(doc):
 		)
 
 
-def _assert_arrival_is_due(doc, arrival=None):
+def _assert_arrival_is_due(doc, arrival=None, *, by_the_hour: bool = False):
 	"""A guest cannot check in before the business date reaches their arrival.
 
 	The **room line's** arrival, not the booking's. The header is the earliest
@@ -385,9 +387,16 @@ def _assert_arrival_is_due(doc, arrival=None):
 
 	Falls back to the header when no line arrival is supplied, so a caller that
 	is asking about the booking as a whole still gets an answer.
+
+	A room sold by the hour is due when the calendar reaches its date, even if the night
+	audit has not: a room booked from 00:30 to 02:30 is taken at 00:30, and the audit may
+	close the day before at three. Its charge goes to the business date still open.
 	"""
 	arrival = getdate(arrival or doc.arrival_date)
 	business_date = get_business_date(doc.property)
+
+	if by_the_hour and arrival <= get_local_now(doc.property).date():
+		return
 
 	if arrival > getdate(business_date):
 		throw(

@@ -33,6 +33,17 @@ def sweep_guest_service_sla():
 	return _for_each_property("guest service SLA sweep", sweep_sla)
 
 
+def expire_booking_requests():
+	"""Write down the booking requests nobody answered in time.
+
+	Tidying only. A request reads as expired, and cannot be confirmed, from the minute its
+	answer was due, so a late or stopped scheduler changes nothing a guest or the desk sees.
+	"""
+	from hospitality_pms.services.booking_requests import expire_due
+
+	return _for_each_property("booking request expiry", expire_due)
+
+
 def sync_channels():
 	"""Push availability to every active channel."""
 	from hospitality_pms.services.channel import sync_all

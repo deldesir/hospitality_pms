@@ -127,9 +127,11 @@ pos_next_customer_annotate = ["hospitality_pms.services.pos_bridge.annotate_till
 # the worst way for them to fail.
 scheduler_events = {
 	"cron": {
-		# Every 15 minutes: escalate guest requests past their due time.
+		# Every 15 minutes: escalate guest requests past their due time, and write
+		# down the booking requests that expired unanswered.
 		"*/15 * * * *": [
 			"hospitality_pms.tasks.sweep_guest_service_sla",
+			"hospitality_pms.tasks.expire_booking_requests",
 		],
 		# Every 30 minutes: push availability to active channels and work the
 		# integration failure queue.

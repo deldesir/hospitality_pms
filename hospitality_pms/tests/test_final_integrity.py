@@ -536,6 +536,15 @@ class TestServiceBoundaries(IntegrationTestCase):
 		# signature over the raw payload, verified by the adapter before a
 		# single field is read; an unsigned callback writes nothing.
 		"api/payments.py::webhook": "allow_guest; authenticated by provider signature",
+		# A website or a messaging line has no Frappe session. Its key is checked in
+		# `booking_callers.authenticate` before any argument is read, and each of the six
+		# reaches only the requests of its own channel, by code and number together.
+		"api/outside_bookings.py::hello": "allow_guest; authenticated by the channel's key",
+		"api/outside_bookings.py::quote": "allow_guest; authenticated by the channel's key",
+		"api/outside_bookings.py::request": "allow_guest; authenticated by the channel's key",
+		"api/outside_bookings.py::status": "allow_guest; authenticated by the channel's key",
+		"api/outside_bookings.py::cancel": "allow_guest; authenticated by the channel's key",
+		"api/outside_bookings.py::message": "allow_guest; authenticated by the channel's key",
 		# Writes one field on the caller's own User record. There is no
 		# property or role to scope a user's choice of interface language to.
 		"api/session.py::set_language": "self-scoped preference for the authenticated user",

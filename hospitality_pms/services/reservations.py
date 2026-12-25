@@ -476,17 +476,23 @@ def _assert_no_unfinished_stay(reservation: str, target: str):
 	throw(message.format(reservation), exc=InvalidStateTransitionError)
 
 
-def cancel(reservation: str, reason: str, *, waive_charge: bool = False) -> dict:
+def cancel(reservation: str, reason: str, *, waive_charge: bool = False, by_its_guest: bool = False) -> dict:
 	"""Cancel a reservation and compute what the policy charges.
 
 	A cancellation inside the free window, or after arrival, is a policy
 	exception and needs a manager (Roles Matrix section 3).
+
+	`by_its_guest` when the guest cancels a booking request through the channel it was sent
+	on (`services.booking_requests`), which has matched the code and the number and has no
+	session to hold a permission. It stands in for the document permission of this one
+	reservation and for nothing else: the exceptions above still need their manager.
 	"""
 	if not reason or not reason.strip():
 		throw(_("A reason is required to cancel a reservation."))
 
 	doc = lock_and_get_doc(RESERVATION_DOCTYPE, reservation)
-	doc.check_permission("write")
+	if not by_its_guest:
+		doc.check_permission("write")
 
 	# Refused here as well as inside _transition, so a cancellation that has
 	# already lost the race never releases credit it never consumed.

@@ -16,6 +16,8 @@ declare module 'vue' {
     AppSidebar: typeof import('./src/components/AppSidebar.vue')['default']
     ArrivalsPanel: typeof import('./src/components/dashboard/ArrivalsPanel.vue')['default']
     AssignRoomDialog: typeof import('./src/components/AssignRoomDialog.vue')['default']
+    BookingRequestRow: typeof import('./src/components/BookingRequestRow.vue')['default']
+    BookingRequestSignal: typeof import('./src/components/BookingRequestSignal.vue')['default']
     CancelReservationDialog: typeof import('./src/components/CancelReservationDialog.vue')['default']
     ChangeLineDatesDialog: typeof import('./src/components/reservation/ChangeLineDatesDialog.vue')['default']
     ChangeRoomDialog: typeof import('./src/components/ChangeRoomDialog.vue')['default']

@@ -62,6 +62,7 @@ CASCADE_BY_PROPERTY = (
 	"Financial Posting Log",
 	"PMS Integration Failure Queue",
 	"PMS Integration Log",
+	"Channel Reservation",
 	"Payment Transaction",
 	"Housekeeping Task",
 	"Night Audit",

@@ -86,6 +86,7 @@ def get_ticket(ticket: str) -> dict:
 			}
 			for row in doc.work_logs
 		],
+		"closed_until": service.closed_until(doc),
 		"allowed_transitions": _allowed_transitions(doc.ticket_status),
 	}
 
@@ -166,6 +167,16 @@ def take_out_of_service(ticket: str, status: str, reason: str, until_date: str |
 	authorise_document(TICKET_DOCTYPE, ticket, "write")
 
 	service.take_out_of_service(ticket, status, reason, until_date=until_date)
+
+	return get_ticket(ticket)
+
+
+@frappe.whitelist(methods=["POST"])
+def move_end(ticket: str, until_date: str) -> dict:
+	"""Move the last day a room out of service is closed."""
+	authorise_document(TICKET_DOCTYPE, ticket, "write")
+
+	service.move_end(ticket, until_date)
 
 	return get_ticket(ticket)
 

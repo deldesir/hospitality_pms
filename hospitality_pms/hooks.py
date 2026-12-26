@@ -132,11 +132,13 @@ scheduler_events = {
 		"hospitality_pms.tasks.forget_old_booking_requests",
 	],
 	"cron": {
-		# Every 15 minutes: escalate guest requests past their due time, and write
-		# down the booking requests that expired unanswered.
+		# Every 15 minutes: escalate guest requests past their due time, write down
+		# the booking requests that expired unanswered, and show on the rooms what
+		# their blocks say today.
 		"*/15 * * * *": [
 			"hospitality_pms.tasks.sweep_guest_service_sla",
 			"hospitality_pms.tasks.expire_booking_requests",
+			"hospitality_pms.tasks.follow_room_blocks",
 		],
 		# Every 30 minutes: push availability to active channels and work the
 		# integration failure queue.

@@ -5,6 +5,10 @@ order removes sellable inventory, so it raises a real Room Block rather than
 just setting a flag - which means availability, the room rack and revenue all
 see the same thing. Releasing it back requires verification by a manager
 (Workflow Matrix section 6).
+
+The block ends on the date the repair should. The room is sold from the day
+after, and a guest gets into it only once the repair is verified. A repair that
+is late keeps the room out of sale today too (`availability.late_repairs`).
 """
 
 import frappe
@@ -289,6 +293,40 @@ def take_out_of_service(ticket: str, status: str, reason: str, *, until_date=Non
 	)
 
 	return {"ticket": ticket, "room": doc.room, "status": status, "room_block": block.name}
+
+
+def move_end(ticket: str, until_date) -> dict:
+	"""Move the date a room out of service should be back, for a repair that takes more or less time.
+
+	The room is sold from the day after, so the date matters to the desk before the repair is done.
+	"""
+	require_role(OOS_ROLES)
+
+	if not until_date:
+		throw(_("Choose the last day the room is closed."), exc=HospitalityPMSError)
+
+	doc = lock_and_get_doc(TICKET_DOCTYPE, ticket)
+	if not doc.room_block or doc.ticket_status in (COMPLETED, CANCELLED):
+		throw(_("Ticket {0} does not keep a room out of service.").format(ticket), exc=HospitalityPMSError)
+
+	if getdate(until_date) < getdate(get_business_date(doc.property)):
+		throw(
+			_("The last day cannot be before today. Verify the repair to open the room now."), exc=HospitalityPMSError
+		)
+
+	frappe.get_doc(BLOCK_DOCTYPE, doc.room_block).end_on(until_date)
+
+	return {"ticket": ticket, "room": doc.room, "closed_until": str(getdate(until_date))}
+
+
+def closed_until(ticket) -> str | None:
+	"""The last day the room of this ticket is closed, or None when it is not kept out of service."""
+	if not ticket.room_block:
+		return None
+
+	day = frappe.db.get_value(BLOCK_DOCTYPE, {"name": ticket.room_block, "docstatus": 1, "status": "Active"}, "to_date")
+
+	return str(day) if day else None
 
 
 def complete_work(ticket: str, *, notes: str | None = None) -> str:

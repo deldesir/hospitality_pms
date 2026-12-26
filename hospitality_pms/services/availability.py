@@ -12,10 +12,11 @@ The departure date is never consumed. Every function here works in nights, and
 
 What consumes inventory
 -----------------------
-1. Rooms that are not sellable at all - inactive, out of order, out of service,
-   under maintenance, or with a blocking inventory status.
+1. Rooms that are not sellable on any date - inactive, under maintenance without
+   a date, or closed by hand.
 2. Room blocks covering the night - either a specific room, or a quantity of a
-   room type (maintenance, group holds, house use).
+   room type (maintenance, group holds, house use). A room out of service is one
+   of these: its block ends on the date the repair should, and it is sold after.
 3. Confirmed and in-house reservations. Reservations arrive in HPMS-0.9.0;
    until then `_sold_by_night` returns nothing and the arithmetic still holds.
 
@@ -71,9 +72,15 @@ from frappe import _
 from frappe.utils import add_days, getdate
 
 from hospitality_pms.services.base import lock_documents, require_role
-from hospitality_pms.services.exceptions import AvailabilityError, OverbookingError, throw
+from hospitality_pms.services.exceptions import AvailabilityError, OverbookingError, RoomNotAssignableError, throw
 from hospitality_pms.services.property import get_local_now, get_property, get_settings
-from hospitality_pms.services.rooms import BLOCKING_INVENTORY, BLOCKING_MAINTENANCE
+from hospitality_pms.services.rooms import (
+	BLOCKING_MAINTENANCE,
+	TICKET_DOCTYPE,
+	closed_by_hand,
+	latest_day,
+	repairs_with_a_date,
+)
 
 ROOM_DOCTYPE = "Hotel Room"
 ROOM_TYPE_DOCTYPE = "Room Type"
@@ -121,6 +128,41 @@ def stay_nights(arrival, departure) -> list:
 	if getdate(arrival) == getdate(departure):
 		return []
 	return nights_between(arrival, departure)
+
+
+def days_held(arrival, departure, arrival_time=None, departure_time=None) -> list:
+	"""The days a stay has its room, as blocks count them: its nights, or for a stay of some hours
+	its date, and the next one when the hours run past midnight."""
+	from hospitality_pms.services.short_stay import DAY, span
+
+	nights = stay_nights(arrival, departure)
+	if nights:
+		return nights
+	first = getdate(arrival)
+	if arrival_time is None or departure_time is None or span(arrival_time, departure_time)[1] <= DAY:
+		return [first]
+	return [first, first + timedelta(days=1)]
+
+
+def still_to_come(property_name: str, arrival, departure, arrival_time=None, departure_time=None, *, since=None) -> dict:
+	"""What a guest in the house still needs a room for, as `get_assignable_rooms` is asked about it.
+
+	The nights from `since`, the business date unless given. On the last morning these are the hours
+	until check-out time, and for a stay of some hours its own, on the calendar's day.
+	"""
+	from hospitality_pms.services.short_stay import as_time, hours_before_the_night
+
+	arrival, departure = getdate(arrival), getdate(departure)
+	if arrival < departure:
+		business_date = getdate(get_property(property_name).business_date)
+		nights, arrival = arrival, max(arrival, getdate(since or business_date))
+		arrival_time = departure_time = None
+		if arrival >= departure:
+			hours = hours_before_the_night(property_name, nights, departure, get_local_now(property_name), business_date)
+			departure = arrival
+			if hours:
+				arrival_time, departure_time = as_time(hours.start), as_time(hours.end)
+	return {"arrival": arrival, "departure": departure, "arrival_time": arrival_time, "departure_time": departure_time}
 
 
 def short_lines_on(
@@ -204,34 +246,48 @@ def _short_held_by_night(property_name: str, nights: list, room_type, exclude_re
 
 
 def _physical_rooms(property_name: str, room_type: str | None = None) -> list[dict]:
-	"""Active rooms and their current blocking state."""
+	"""Active rooms and their current blocking state.
+
+	`repair_dated` says that the repair of a room has a Room Block, whose dates close it.
+	"""
 	filters = {"property": property_name, "is_active": 1}
 	if room_type:
 		filters["room_type"] = room_type
 
-	return frappe.get_all(
+	rooms = frappe.get_all(
 		ROOM_DOCTYPE,
 		filters=filters,
-		fields=["name", "room_type", "maintenance_status", "inventory_status", "occupancy_status"],
+		fields=["name", "room_type", "maintenance_status", "inventory_status", "room_block", "occupancy_status"],
 		limit_page_length=0,
 	)
+	dated = repairs_with_a_date(room["name"] for room in rooms if room["maintenance_status"] in BLOCKING_MAINTENANCE)
+	for room in rooms:
+		room["repair_dated"] = room["name"] in dated
+
+	return rooms
 
 
 def _is_sellable(room: dict) -> bool:
 	"""Whether a room is sellable at all, ignoring dates.
 
+	A room closed for some dates is, and `_blocks` says which dates. One closed by hand, or under
+	a repair nobody has dated, is closed on all of them.
+
 	Housekeeping status is deliberately not consulted: a dirty room is still
 	sellable inventory, it just needs cleaning before the guest walks in.
 	Treating dirty as unavailable would collapse availability every morning.
 	"""
-	return (
-		room.get("maintenance_status") not in BLOCKING_MAINTENANCE
-		and room.get("inventory_status") not in BLOCKING_INVENTORY
+	return not closed_by_hand(room) and (
+		room.get("maintenance_status") not in BLOCKING_MAINTENANCE or bool(room.get("repair_dated"))
 	)
 
 
 def _blocks(property_name: str, arrival, departure, room_type: str | None = None) -> list[dict]:
-	"""Submitted, active room blocks overlapping the stay's nights."""
+	"""Submitted, active room blocks overlapping the stay's nights.
+
+	A repair that is late closes its room today as well: it comes back with the day its block
+	was to end replaced by today.
+	"""
 	last_night = add_days(getdate(departure), -1)
 
 	filters = {
@@ -248,11 +304,50 @@ def _blocks(property_name: str, arrival, departure, room_type: str | None = None
 		fields=["name", "room", "room_type", "rooms_blocked", "from_date", "to_date", "block_type"],
 		limit_page_length=0,
 	)
+	late = late_repairs(property_name, arrival)
+	blocks = [block for block in blocks if block["name"] not in late] + list(late.values())
 
 	if room_type:
 		blocks = [b for b in blocks if not b["room_type"] or b["room_type"] == room_type]
 
 	return blocks
+
+
+def late_repairs(property_name: str, since) -> dict[str, dict]:
+	"""The blocks of the repairs that should have ended and have not, by name, each lasting until today.
+
+	None when the dates asked about, from `since` on, begin after today.
+	"""
+	day = latest_day(property_name)
+	if getdate(since) > day:
+		return {}
+
+	late = frappe.get_all(
+		BLOCK_DOCTYPE,
+		filters={
+			"property": property_name,
+			"docstatus": 1,
+			"status": "Active",
+			"room": ("is", "set"),
+			"reference_doctype": TICKET_DOCTYPE,
+			"to_date": ("<", day),
+		},
+		fields=["name", "room", "room_type", "rooms_blocked", "from_date", "to_date", "block_type", "reason"],
+		limit_page_length=0,
+	)
+	if not late:
+		return {}
+
+	unfinished = set(
+		frappe.get_all(
+			ROOM_DOCTYPE,
+			filters={"name": ("in", [block["room"] for block in late]), "maintenance_status": ("in", tuple(BLOCKING_MAINTENANCE))},
+			pluck="name",
+			limit_page_length=0,
+		)
+	)
+
+	return {block["name"]: {**block, "to_date": day} for block in late if block["room"] in unfinished}
 
 
 def _blocked_by_night(blocks: list[dict], nights: list, rooms_by_name: dict) -> tuple[dict, dict]:
@@ -878,11 +973,107 @@ def get_assignable_rooms(
 	departure_time=None,
 	taken_now: bool = False,
 ) -> list[dict]:
+	"""The rooms the desk can give for this stay: those of `free_rooms`, without the ones to leave.
+
+	A room that a stay already sold needs is not offered while another would do, since giving it
+	would be refused (`assert_leaves_a_room`). One that is not ready counts as another, and is
+	listed only when the caller allows it.
+	"""
+	from hospitality_pms.services import room_plan
+
+	free, asked, since = free_rooms(
+		property_name,
+		room_type,
+		arrival,
+		departure,
+		exclude_line=exclude_line,
+		exclude_stay=exclude_stay,
+		arrival_time=arrival_time,
+		departure_time=departure_time,
+		taken_now=taken_now,
+	)
+	leave = set()
+	for type_name in {row["room_type"] for row in free}:
+		leave.update(
+			room_plan.rooms_to_leave(
+				property_name,
+				type_name,
+				asked,
+				sorted((row for row in free if row["room_type"] == type_name), key=lambda row: not row["ready"]),
+				exclude_line=exclude_line,
+				since=since,
+			)
+		)
+
+	return [row for row in free if row["name"] not in leave and (row["ready"] or allow_unready_housekeeping)]
+
+
+def assert_leaves_a_room(
+	property_name: str,
+	room_type: str,
+	room: str,
+	arrival,
+	departure,
+	*,
+	exclude_line: str | None = None,
+	exclude_stay: str | None = None,
+	arrival_time=None,
+	departure_time=None,
+	taken_now: bool = False,
+):
+	"""Refuse a room that a stay already sold needs, when another room would do for this one.
+
+	The last question before a room is given, once it is known to be free. The refusal names the
+	other room. Where no other would do the desk goes on: the guest in front of it comes first.
+	"""
+	from hospitality_pms.services import room_plan
+
+	free, asked, since = free_rooms(
+		property_name,
+		room_type,
+		arrival,
+		departure,
+		exclude_line=exclude_line,
+		exclude_stay=exclude_stay,
+		arrival_time=arrival_time,
+		departure_time=departure_time,
+		taken_now=taken_now,
+	)
+	leave = room_plan.rooms_to_leave(
+		property_name,
+		room_type,
+		asked,
+		sorted(free, key=lambda row: not row["ready"]),
+		ask=room,
+		exclude_line=exclude_line,
+		since=since,
+	)
+	if room in leave:
+		throw(room_plan.give_another(room, leave[room]), exc=RoomNotAssignableError)
+
+
+def free_rooms(
+	property_name: str,
+	room_type: str | None,
+	arrival,
+	departure,
+	*,
+	exclude_line: str | None = None,
+	exclude_stay: str | None = None,
+	arrival_time=None,
+	departure_time=None,
+	taken_now: bool = False,
+) -> tuple[list[dict], dict, int | None]:
 	"""Specific rooms that can be assigned for the whole stay.
 
 	Used by room assignment at confirmation and check-in. A room is offered
-	only if it is sellable, unblocked for every night, physically ready unless
-	overridden, **and not already promised to somebody else for these dates**.
+	only if it is sellable, unblocked for every night, **and not already
+	promised to somebody else for these dates**. `ready` on each says whether
+	it is clean enough for a guest.
+
+	Returned with the stay as it was asked about, its hours filled in, and the
+	minute from which it needs the room when that is before check-in time, as
+	`room_plan` takes them.
 
 	That last clause is the one this list was missing (N8). It filtered on the
 	room's own state and never asked the question room assignment exists to
@@ -924,7 +1115,7 @@ def get_assignable_rooms(
 		if line and line.arrival_date == line.departure_date:      # a night line has no hours to give
 			arrival_time, departure_time = line.arrival_time, line.departure_time
 
-	nights = stay_nights(arrival, departure) or [getdate(arrival)]   # a short stay: its one date
+	nights = days_held(arrival, departure, arrival_time, departure_time)
 	rooms = _physical_rooms(property_name, room_type)
 	promised = _promised_rooms(
 		property_name, arrival, departure, exclude_line=exclude_line, arrival_time=arrival_time, departure_time=departure_time
@@ -934,11 +1125,13 @@ def get_assignable_rooms(
 	# says nothing about a stay beginning after they are due to leave, which
 	# their own inventory interval already covers.
 	business_date = getdate(get_property(property_name).business_date)
+	since = None
 	if taken_now and not short:
 		from hospitality_pms.services.short_stay import hours_before_check_in, rooms_sold_within
 
 		hours = hours_before_check_in(property_name, arrival, departure, get_local_now(property_name), business_date)
 		if hours:
+			since = hours.start
 			promised |= rooms_sold_within(property_name, hours, exclude_line=exclude_line)
 	# A guest at the desk needs an empty room whatever the date of the hours, which between
 	# midnight and the night audit is the day after the business date.
@@ -981,7 +1174,7 @@ def get_assignable_rooms(
 		else set()
 	)
 
-	blocks = _blocks(property_name, arrival, departure, room_type)
+	blocks = _blocks(property_name, nights[0], add_days(nights[-1], 1), room_type)
 	rooms_blocked, _quantity = _blocked_by_night(blocks, nights, {r["name"]: r for r in rooms})
 
 	blocked_any_night = set()
@@ -1018,9 +1211,6 @@ def get_assignable_rooms(
 
 		details["ready"] = details["housekeeping_status"] in READY_HOUSEKEEPING
 
-		if not details["ready"] and not allow_unready_housekeeping:
-			continue
-
 		candidates.append(details)
 
 	shared = (
@@ -1028,4 +1218,7 @@ def get_assignable_rooms(
 		if short
 		else set()
 	)
-	return sorted(candidates, key=lambda row: (row["name"] not in shared, row["room_number"] or ""))
+	asked = frappe._dict(
+		arrival_date=getdate(arrival), departure_date=getdate(departure), arrival_time=arrival_time, departure_time=departure_time
+	)
+	return sorted(candidates, key=lambda row: (row["name"] not in shared, row["room_number"] or "")), asked, since

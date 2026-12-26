@@ -13,6 +13,7 @@ from hospitality_pms.services.availability import (
 	decide,
 	get_assignable_rooms,
 	get_availability,
+	still_to_come,
 )
 from hospitality_pms.services.base import require_permission
 from hospitality_pms.services.exceptions import AvailabilityError
@@ -21,7 +22,6 @@ from hospitality_pms.services.short_stay import (
 	as_time,
 	check_early_arrival,
 	hours_before_check_in,
-	hours_before_the_night,
 	house_hours,
 )
 
@@ -244,16 +244,9 @@ def assignable_rooms(
 		)
 		if moving:
 			exclude_line = moving.reservation_room_line
-			if moving.arrival_date == moving.departure_date:
-				# Its hours are on the calendar's day, which is not the business date after midnight.
-				arrival = departure = moving.arrival_date
-				arrival_time, departure_time = moving.arrival_time, moving.departure_time
-			elif getdate(arrival) == getdate(departure):
-				# The last morning of a guest with nights, who needs the room until check-out time.
-				now, business_date = get_local_now(property_name), get_business_date(property_name)
-				hours = hours_before_the_night(property_name, moving.arrival_date, moving.departure_date, now, business_date)
-				if hours:
-					arrival_time, departure_time = as_time(hours.start), as_time(hours.end)
+			arrival, departure, arrival_time, departure_time = still_to_come(
+				property_name, moving.arrival_date, moving.departure_date, moving.arrival_time, moving.departure_time, since=arrival
+			).values()
 
 	walk_in = bool(int(walk_in or 0))
 	if walk_in and room_type:

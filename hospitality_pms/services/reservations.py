@@ -42,7 +42,7 @@ from hospitality_pms.services.base import (
 	require_role,
 	transaction,
 )
-from hospitality_pms.services.availability import stay_nights
+from hospitality_pms.services.availability import assert_leaves_a_room, days_held, stay_nights
 from hospitality_pms.services.exceptions import (
 	InvalidStateTransitionError,
 	HospitalityPMSError,
@@ -58,6 +58,7 @@ from hospitality_pms.services.rates import (
 )
 from hospitality_pms.services.rooms import (
 	assert_assignable,
+	assert_not_blocked,
 	assert_room_unoccupied,
 	occupancy_applies,
 )
@@ -839,7 +840,9 @@ def _release_corporate_credit(doc, charge: float = 0.0):
 # ---------------------------------------------------------------------------
 
 
-def assign_room(reservation: str, room_line: str, room: str, *, allow_unready: bool = False) -> str:
+def assign_room(
+	reservation: str, room_line: str, room: str, *, allow_unready: bool = False, taken_now: bool = False
+) -> str:
 	"""Assign a specific room to a reservation line.
 
 	Locks the room so two reservations cannot be given the same room, and
@@ -852,6 +855,8 @@ def assign_room(reservation: str, room_line: str, room: str, *, allow_unready: b
 	and leave the room's occupancy, its housekeeping state and the folio pointing
 	at the room they are actually in. Moving a guest who has arrived is
 	`stays.change_room`, which moves all four together.
+
+	`taken_now` is for a check-in, whose guest goes into the room at once.
 	"""
 	# A locking read, because the status and the room lines below are decided on
 	# and both can have moved while this request queued for the lock (N1). The
@@ -917,6 +922,19 @@ def assign_room(reservation: str, room_line: str, room: str, *, allow_unready: b
 	if occupancy_applies(room, line.arrival_date):
 		assert_room_unoccupied(room, property_name=doc.property)
 
+	# The room is free. It may still be the only one that can take a stay sold without a room.
+	assert_leaves_a_room(
+		doc.property,
+		line.room_type,
+		room,
+		line.arrival_date,
+		line.departure_date,
+		exclude_line=room_line,
+		arrival_time=line.get("arrival_time"),
+		departure_time=line.get("departure_time"),
+		taken_now=taken_now,
+	)
+
 	frappe.db.set_value("Reservation Room", room_line, "assigned_room", room, update_modified=False)
 
 	frappe.get_doc(
@@ -946,7 +964,7 @@ def _assert_room_free(
 	arrival_time=None,
 	departure_time=None,
 ):
-	"""Refuse a room already promised to an overlapping stay.
+	"""Refuse a room already promised to an overlapping stay, or closed on one of its days.
 
 	`remedy` is appended to the refusal by callers for whom the way out is not
 	obvious. Assignment can simply pick another room; a *move* cannot, because the
@@ -965,7 +983,14 @@ def _assert_room_free(
 	`Reservation Room` is the authoritative interval - a checked-in guest is
 	still counted here, because check-in does not move a booking out of the
 	holding states.
+
+	The days of a Room Block are asked about from the business date on: a guest
+	who has slept here since Monday may stay in a room that was closed last week.
 	"""
+	days = days_held(arrival, departure, arrival_time, departure_time)
+	first = max(days[0], getdate(get_business_date(frappe.db.get_value("Hotel Room", room, "property"))))
+	assert_not_blocked(room, first, max(days[-1], first))
+
 	filters = {
 		"assigned_room": room,
 		"reservation_status": ("in", HOLDING_STATES),

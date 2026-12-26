@@ -1219,6 +1219,9 @@ def _set_business_date(property_name: str, value):
 
 	frappe.clear_document_cache("Property", property_name)
 
+	# The blocks of rooms begin and end with the hotel's day, whichever way it moves.
+	room_service.follow_blocks(property_name)
+
 
 # ---------------------------------------------------------------------------
 # Internals

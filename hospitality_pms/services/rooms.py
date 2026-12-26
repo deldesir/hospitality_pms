@@ -14,7 +14,7 @@ from collections.abc import Iterable
 
 import frappe
 from frappe import _
-from frappe.utils import getdate, now_datetime
+from frappe.utils import getdate, now_datetime, today
 
 from hospitality_pms.services.base import lock_and_find, lock_document, require_role
 from hospitality_pms.services.exceptions import (
@@ -22,9 +22,12 @@ from hospitality_pms.services.exceptions import (
 	RoomNotAssignableError,
 	throw,
 )
+from hospitality_pms.services.property import get_local_now
 
 ROOM_DOCTYPE = "Hotel Room"
 LOG_DOCTYPE = "Room Status Log"
+BLOCK_DOCTYPE = "Room Block"
+TICKET_DOCTYPE = "Maintenance Ticket"
 
 # ---------------------------------------------------------------------------
 # The four dimensions
@@ -187,6 +190,7 @@ def get_room_state(room: str) -> dict:
 			"housekeeping_status",
 			"maintenance_status",
 			"inventory_status",
+			"room_block",
 		],
 		as_dict=True,
 	)
@@ -377,6 +381,173 @@ def rooms_with_active_stays(property_name: str, *, exclude_stay: str | None = No
 
 
 # ---------------------------------------------------------------------------
+# Closed rooms: by hand, or for some dates
+# ---------------------------------------------------------------------------
+#
+# A room is out of sale in one of two ways. Somebody closed it by hand, and it stays closed on
+# every date until somebody opens it. Or a Room Block closes it, and then the dates of the block
+# decide: the room is sold and given on every other date.
+#
+# `inventory_status` says what is true on the business date, for the boards. A block writes
+# `Blocked` there on its own days and leaves its name in `room_block`, which is how the two ways
+# are told apart. Nothing that sells or gives a room reads the status of a block: it reads the
+# dates, here and in `availability`.
+#
+# A room out of service has a block with the date the repair should end. It is sold from the day
+# after. Until the repair is verified the room is closed today as well, however late it is.
+
+
+def closed_by_hand(state: dict) -> bool:
+	"""Whether somebody took the room out of sale without a date."""
+	status = state.get("inventory_status")
+
+	return status in BLOCKING_INVENTORY and not (status == "Blocked" and state.get("room_block"))
+
+
+def repairs_with_a_date(rooms: Iterable[str]) -> set[str]:
+	"""Those of `rooms` whose repair has a Room Block, so that its dates say when they are closed."""
+	rooms = list(rooms)
+
+	if not rooms:
+		return set()
+
+	return set(
+		frappe.get_all(
+			BLOCK_DOCTYPE,
+			filters={
+				"room": ("in", rooms),
+				"docstatus": 1,
+				"status": "Active",
+				"reference_doctype": TICKET_DOCTYPE,
+			},
+			pluck="room",
+			limit_page_length=0,
+		)
+	)
+
+
+def latest_day(property_name: str):
+	"""Today, on the calendar or on the hotel's own date, whichever is later.
+
+	A hotel that has not run its night audit is behind the calendar, and one that ran it before
+	midnight is ahead of it. A repair still open is open on both.
+	"""
+	return max(_business_date(property_name), get_local_now(property_name).date())
+
+
+def _business_date(property_name: str):
+	"""The hotel's date, or the calendar's before the hotel has one: rooms are closed before opening too."""
+	return getdate(frappe.db.get_value("Property", property_name, "business_date") or today())
+
+
+def block_on(room: str, first, last, *, current: bool = False) -> dict | None:
+	"""The Room Block that closes `room` on a day from `first` to `last`, or None.
+
+	`current` is for a caller about to give the room, who holds its lock (N1, `services/base.py`).
+	Everybody who writes a block of a room takes that lock first, see `RoomBlock`.
+	"""
+	filters = {
+		"room": room,
+		"docstatus": 1,
+		"status": "Active",
+		"from_date": ("<=", getdate(last)),
+		"to_date": (">=", getdate(first)),
+	}
+	fields = ["name", "from_date", "to_date"]
+
+	if current:
+		return lock_and_find(BLOCK_DOCTYPE, filters, fields)
+
+	return frappe.db.get_value(BLOCK_DOCTYPE, filters, fields, as_dict=True)
+
+
+def assert_not_blocked(room: str, first, last):
+	"""Refuse a room that a block closes on a day from `first` to `last`. The caller holds its lock."""
+	block = block_on(room, first, last, current=True)
+
+	if block:
+		throw(
+			_("Room {0} is closed from {1} to {2}. Choose another room.").format(
+				frappe.db.get_value(ROOM_DOCTYPE, room, "room_number") or room, block.from_date, block.to_date
+			),
+			exc=RoomNotAssignableError,
+		)
+
+
+def follow_blocks(property_name: str, rooms: Iterable[str] | None = None) -> list[str]:
+	"""Write on the rooms what their blocks say today: closed on the days of a block, open again after.
+
+	Called when a block starts, ends or is released, and when the business date moves. A room
+	somebody closed by hand is left alone. Returns the rooms that changed.
+	"""
+	day = _business_date(property_name)
+	filters = {"property": property_name}
+	covering = {
+		"property": property_name,
+		"docstatus": 1,
+		"status": "Active",
+		"room": ("is", "set"),
+		"from_date": ("<=", day),
+		"to_date": (">=", day),
+	}
+	if rooms is not None:
+		filters["name"] = covering["room"] = ("in", list(rooms))
+
+	blocks = dict(
+		frappe.get_all(
+			BLOCK_DOCTYPE, filters=covering, fields=["room", "name"], order_by="from_date desc", as_list=True, limit_page_length=0
+		)
+	)
+	changed = []
+	for state in frappe.get_all(
+		ROOM_DOCTYPE,
+		filters=filters,
+		fields=["name", "inventory_status", "room_block"],
+		order_by="name asc",
+		limit_page_length=0,
+	):
+		block = blocks.get(state.name)
+		if closed_by_hand(state) or state.room_block == block or not (block or state.room_block):
+			continue
+
+		set_status(
+			state.name,
+			INVENTORY,
+			"Blocked" if block else "Available",
+			reason=_("Closed by room block {0}").format(block) if block else _("Room block {0} is over").format(state.room_block),
+			reference_doctype=BLOCK_DOCTYPE,
+			reference_name=block or state.room_block,
+		)
+		changed.append(state.name)
+
+	return changed
+
+
+def open_by_hand(room: str, *, reason: str | None = None):
+	"""Open a room somebody asks to have back, with the block that closes it today released.
+
+	A room under repair is opened by the check of the repair, never from here.
+	"""
+	lock_document(ROOM_DOCTYPE, room)
+	property_name = frappe.db.get_value(ROOM_DOCTYPE, room, "property")
+	day = _business_date(property_name)
+	block = block_on(room, day, day, current=True)
+
+	if block:
+		doc = frappe.get_doc(BLOCK_DOCTYPE, block.name)
+		if doc.reference_doctype == TICKET_DOCTYPE:
+			throw(
+				_("Room {0} is closed for repair. Verify maintenance ticket {1} to open it.").format(
+					frappe.db.get_value(ROOM_DOCTYPE, room, "room_number") or room, doc.reference_name
+				),
+				exc=RoomNotAssignableError,
+			)
+		doc.release()
+
+	set_status(room, INVENTORY, "Available", reason=reason)
+
+
+# ---------------------------------------------------------------------------
 # Assignability
 # ---------------------------------------------------------------------------
 
@@ -422,26 +593,32 @@ def assert_assignable(
 	whether they will still be there on Tuesday is answered by their own
 	inventory interval, not by a status field. A full house must still be able
 	to pre-assign next week's arrivals.
+
+	A repair with a date is the same kind of question. Now, the room waits until the repair is
+	verified; ahead, the dates of its Room Block answer. Those of any block are asked by
+	`reservations._assert_room_free`, for the stay's own dates, and never here.
 	"""
 	state = state or get_room_state(room)
 	label = state.get("room_number") or room
+	now = occupancy_applies(room, arrival)
+	repaired_first = now or getdate(arrival) <= latest_day(frappe.db.get_value(ROOM_DOCTYPE, room, "property"))
 
 	if not state.get("is_active"):
 		throw(_("Room {0} is not active and cannot be sold.").format(label), exc=RoomNotAssignableError)
 
-	if state.get("maintenance_status") in BLOCKING_MAINTENANCE:
+	if state.get("maintenance_status") in BLOCKING_MAINTENANCE and (repaired_first or not repairs_with_a_date([room])):
 		throw(
 			_("Room {0} is {1} and cannot be assigned.").format(label, _(state["maintenance_status"])),
 			exc=RoomNotAssignableError,
 		)
 
-	if state.get("inventory_status") in BLOCKING_INVENTORY:
+	if closed_by_hand(state):
 		throw(
 			_("Room {0} is {1} and is not available for sale.").format(label, _(state["inventory_status"])),
 			exc=RoomNotAssignableError,
 		)
 
-	if occupancy_applies(room, arrival) and state.get("occupancy_status") in OCCUPIED_STATES:
+	if now and state.get("occupancy_status") in OCCUPIED_STATES:
 		throw(
 			_("Room {0} is already {1}.").format(label, _(state["occupancy_status"])),
 			exc=RoomNotAssignableError,
@@ -464,7 +641,15 @@ def is_assignable(room: str, *, allow_unready_housekeeping: bool = False, state:
 	Answers from the room's own four dimensions only. That makes it the wrong
 	question for a *board*, which is asking "may the desk give this room away
 	right now" - see `is_assignable_now`, which is what the boards call.
+
+	A room blocked today is not assignable here, whichever way it was closed: the status says
+	what is true on the business date, and this question has no other date.
 	"""
+	state = state or get_room_state(room)
+
+	if state.get("inventory_status") in BLOCKING_INVENTORY:
+		return False
+
 	try:
 		assert_assignable(room, allow_unready_housekeeping=allow_unready_housekeeping, state=state)
 	except RoomNotAssignableError:
@@ -545,6 +730,15 @@ def set_status(
 
 	lock_document(ROOM_DOCTYPE, room)
 	current = frappe.db.get_value(ROOM_DOCTYPE, room, field)
+
+	if dimension == INVENTORY:
+		# Whose closing it is goes with the status, so that a block opens only what a block closed.
+		# Somebody who closes a blocked room by hand keeps it closed after the block.
+		block = reference_name if reference_doctype == BLOCK_DOCTYPE and to_status == "Blocked" else None
+		if (frappe.db.get_value(ROOM_DOCTYPE, room, "room_block") or None) != block:
+			frappe.db.set_value(ROOM_DOCTYPE, room, "room_block", block, update_modified=False)
+			if current == to_status:
+				_log_transition(room, dimension, current, to_status, reason, reference_doctype, reference_name)
 
 	if current == to_status:
 		return to_status
@@ -714,6 +908,7 @@ def bulk_room_states(rooms: Iterable[str]) -> dict[str, dict]:
 			"housekeeping_status",
 			"maintenance_status",
 			"inventory_status",
+			"room_block",
 		],
 	)
 

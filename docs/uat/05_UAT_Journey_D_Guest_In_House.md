@@ -362,13 +362,16 @@ end of Journey C.
 | # | Step | Expected result |
 |---|---|---|
 | 1 | On **Availability**, search a range covering today for that room type. Note the minimum available figure — the **baseline**. | Recorded. |
-| 2 | Open the ticket and click **Take out of service**. | A warning that this removes the room from sale immediately and it cannot be sold until verified and released. |
-| 3 | Leave status at **Out of Service**, enter a reason, and confirm. | Closes without error; the ticket carries the out-of-service flag. |
+| 2 | Open the ticket and click **Take out of service**. | A warning that this removes the room from sale immediately, and that it is sold again from the day after the last day given. |
+| 3 | Leave status at **Out of Service**, enter a reason, set **Last day closed** to the last night of the range from step 1, and confirm. | Closes without error; the ticket carries the out-of-service flag. |
 | 4 | Open the room on the rack. | Maintenance is **Out of Service**, Inventory is **Blocked**, the tile is marked and not assignable. |
 | 5 | Repeat the availability search. | Minimum available is exactly **one lower** than the baseline. |
 | 6 | In Desk, open **Room Block** filtered by that room. | A **submitted**, **Active** block exists, of type Maintenance, covering the date range, referencing this ticket. |
+| 7 | Search the two nights after the last day closed. | The room is counted again. |
+| 8 | Open the ticket, set **Last day closed** one day later and click **Move the date**. Repeat step 7. | The first of the two nights is one lower. The room block ends on the new day. |
+| 9 | Set the date back to the one of step 3. | The search of step 7 counts the room on both nights. |
 
-**Pass criteria:** A real, submitted, Active room block exists; availability falls by exactly one; and the room's Maintenance and Inventory statuses both move — not just a flag on the ticket.
+**Pass criteria:** A real, submitted, Active room block exists; availability falls by exactly one on the dates of the block and on no other; and the room's Maintenance and Inventory statuses both move — not just a flag on the ticket.
 
 | Result | Severity observed | Tester | Date |
 |---|---|---|---|

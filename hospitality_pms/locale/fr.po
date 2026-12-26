@@ -12634,6 +12634,80 @@ msgstr "L'enregistrement de rapprochement de chaque tentative de comptabilisatio
 msgid "The request snapshot kept for reconciliation: what would have been sent to ERPNext for this attempt."
 msgstr "L'instantané de la requête conservé pour le rapprochement : ce qui aurait été envoyé à ERPNext pour cette tentative."
 
+#: hospitality_pms/services/rooms.py
+#, python-brace-format
+msgid "Room {0} is closed from {1} to {2}. Choose another room."
+msgstr "La chambre {0} est fermée du {1} au {2}. Choisissez une autre chambre."
+
+#: hospitality_pms/services/rooms.py
+#, python-brace-format
+msgid "Closed by room block {0}"
+msgstr "Fermée par le blocage de chambre {0}"
+
+#: hospitality_pms/services/rooms.py
+#, python-brace-format
+msgid "Room block {0} is over"
+msgstr "Le blocage de chambre {0} est terminé"
+
+#: hospitality_pms/services/rooms.py
+#, python-brace-format
+msgid ""
+"Room {0} is closed for repair. Verify maintenance ticket {1} to open it."
+msgstr ""
+"La chambre {0} est fermée pour réparation. Vérifiez le ticket de "
+"maintenance {1} pour l'ouvrir."
+
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid ""
+"Room {0} is needed for another stay already sold. Give room {1} instead."
+msgstr ""
+"La chambre {0} est nécessaire à un autre séjour déjà vendu. Donnez plutôt "
+"la chambre {1}."
+
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid ""
+"Room {0} is needed for another stay already sold. Give room {1} instead, "
+"once it is ready for a guest."
+msgstr ""
+"La chambre {0} est nécessaire à un autre séjour déjà vendu. Donnez plutôt "
+"la chambre {1}, dès qu'elle est prête à accueillir un client."
+
+#: hospitality_pms/services/maintenance.py
+msgid "Choose the last day the room is closed."
+msgstr "Choisissez le dernier jour de fermeture de la chambre."
+
+#: hospitality_pms/services/maintenance.py
+#, python-brace-format
+msgid "Ticket {0} does not keep a room out of service."
+msgstr "Le ticket {0} ne garde aucune chambre hors exploitation."
+
+#: hospitality_pms/services/maintenance.py
+msgid ""
+"The last day cannot be before today. Verify the repair to open the room "
+"now."
+msgstr ""
+"Le dernier jour ne peut pas être passé. Vérifiez la réparation pour ouvrir"
+" la chambre maintenant."
+
+#: hospitality_pms/hospitality_rooms/doctype/room_block/room_block.py
+#, python-brace-format
+msgid "Last day moved from {0} to {1}"
+msgstr "Dernier jour déplacé du {0} au {1}"
+
+#: hospitality_pms/hospitality_rooms/doctype/hotel_room/hotel_room.json
+msgid "Closed by Room Block"
+msgstr "Fermée par le blocage"
+
+#: hospitality_pms/hospitality_rooms/doctype/hotel_room/hotel_room.json
+msgid ""
+"The Room Block that closes this room today. Without one, a room out of "
+"sale was closed by hand."
+msgstr ""
+"Le blocage qui ferme cette chambre aujourd'hui. Sans lui, une chambre "
+"retirée de la vente a été fermée à la main."
+
 #: hospitality_pms/services/room_plan.py
 #, python-brace-format
 msgid ""

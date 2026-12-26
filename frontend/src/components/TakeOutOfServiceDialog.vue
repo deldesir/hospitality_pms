@@ -1,7 +1,7 @@
 <!--
   Take a room out of service for maintenance.
 
-  This removes sellable inventory the moment it is confirmed, so the warning
+  This removes sellable inventory the moment it is confirmed, until the day given, so the warning
   is plain and a reason is mandatory — mirroring the server's own rule
   (services/maintenance.py `take_out_of_service`).
 -->
@@ -29,7 +29,12 @@
           rows="3"
         />
 
-        <FormControl v-model="form.until_date" type="date" :label="t('page.maintenance.oos_until')" />
+        <FormControl
+          v-model="form.until_date"
+          type="date"
+          :label="t('page.maintenance.oos_until')"
+          :description="t('page.maintenance.oos_until_hint')"
+        />
 
         <ErrorMessage :message="errorMessage" />
 

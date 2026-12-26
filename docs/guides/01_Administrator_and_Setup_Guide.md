@@ -369,15 +369,19 @@ fields as read-only, that is not a bug to work around — use the Change
 Status action from the relevant operational screen instead, so the transition
 is recorded.
 
-Two points worth knowing when something looks "stuck":
+Three points worth knowing when something looks "stuck":
 
 - **Out of Order** and **Out of Service** are elevated maintenance states —
   only a Maintenance Manager, Hotel Manager or General Manager (plus
   Hospitality Administrator/System Manager) may set them, regardless of who
   otherwise has the Maintenance role.
+- **Closed by Room Block** on the Hotel Room form names the block that closes the
+  room today. The status then ends with the block. A room out of sale with this
+  field empty was closed by hand, and waits for somebody to open it.
 - A room is assignable to a guest only when it is **active**, its maintenance
   status is not one of Under Maintenance / Out of Service / Out of Order, its
-  inventory status is not one of Blocked / Not Assignable / Stop Sell, its
+  inventory status is not one of Blocked / Not Assignable / Stop Sell, no Room
+  Block covers a day of the stay, its
   occupancy status is not Occupied or House Use, and its housekeeping status
   is Clean or Inspected — unless the property's "Allow Check-In to Vacant
   Dirty" setting is enabled and a Front Office Manager deliberately overrides

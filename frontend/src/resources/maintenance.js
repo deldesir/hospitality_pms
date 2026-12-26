@@ -35,6 +35,10 @@ export function takeOutOfServiceResource() {
   return apiResource('maintenance.take_out_of_service')
 }
 
+export function moveEndResource() {
+  return apiResource('maintenance.move_end')
+}
+
 /** Technician finishes work; the room still awaits verification. */
 export function completeMaintenanceWorkResource() {
   return apiResource('maintenance.complete_work')

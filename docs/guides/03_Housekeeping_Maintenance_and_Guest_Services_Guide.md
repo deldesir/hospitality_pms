@@ -178,6 +178,10 @@ Only **Maintenance Manager, Hotel Manager, General Manager, Hospitality Administ
 
 Doing this does more than set a flag on the room. It raises a genuine, submitted **Room Block** covering the room for a date range (by default, from today's business date for seven days, though this can be changed). Because it is a real block, the availability engine, the room rack and revenue reporting all see the same fact — the room is genuinely gone from sale, not just marked as such on one screen. At the same time, the room's maintenance status is set to match.
 
+**The dates decide.** The room is closed until the **Last day closed**, that night included, and it is sold again from the day after. A guest still enters it only once the repair is verified (section 8), so a room can be booked, and even given to a booking, for next week while the repair goes on.
+
+**When the repair takes more or less time,** open the ticket, change **Last day closed** and press **Move the date**. A last day that has passed without a verification keeps the room closed for today, one day at a time, and the nights after today stay on sale. Move the date as soon as you know the repair will be late, so that nobody books those nights.
+
 Two statuses are available, and they are handled identically by the system in terms of who may set them, what block they raise, and how they are released — the only difference is which one you choose and the label it leaves in the room's history:
 
 - **Out of Service** — records a "Maintenance" type room block.
@@ -194,7 +198,7 @@ A room that has been taken out of service is **not** put back on sale just becau
 Only **Maintenance Manager, Hotel Manager, General Manager, Hospitality Administrator** or **System Manager** may verify and release a ticket. Verification can only be recorded while the ticket is in the **Verification** state.
 
 1. **If verification passes:** the ticket moves to **Completed**, the room block is released (cancelled), and the room's maintenance status is set back to **Operational**. The room becomes sellable again as far as maintenance is concerned (it must still be clean and not blocked for another reason to actually be assignable).
-2. **If verification fails:** you must give a note describing what is still wrong — a failed verification with no note is rejected. The ticket goes back to **In Progress**, and the room block stays active. The room stays out of sale. That is the entire point of the verification step: a technician's word that the job is finished is not, on its own, enough to put a room back in front of a guest.
+2. **If verification fails:** you must give a note describing what is still wrong — a failed verification with no note is rejected. The ticket goes back to **In Progress**, and the room block stays active. The room stays closed. That is the entire point of the verification step: a technician's word that the job is finished is not, on its own, enough to put a room back in front of a guest.
 
 ---
 
@@ -380,6 +384,6 @@ Recording stock written off (spoilage, breakage, over-production) needs manager 
 
 | Status | What it means |
 |---|---|
-| Active | Currently keeping the room out of sale |
+| Active | Keeps the room out of sale on its own dates, and on no other |
 | Released | Manually or automatically returned to sale ahead of schedule |
 | Cancelled | Block withdrawn |

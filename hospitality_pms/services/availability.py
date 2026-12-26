@@ -72,7 +72,12 @@ from frappe import _
 from frappe.utils import add_days, getdate
 
 from hospitality_pms.services.base import lock_documents, require_role
-from hospitality_pms.services.exceptions import AvailabilityError, OverbookingError, RoomNotAssignableError, throw
+from hospitality_pms.services.exceptions import (
+	AvailabilityError,
+	OverbookingError,
+	RoomNotAssignableError,
+	throw,
+)
 from hospitality_pms.services.property import get_local_now, get_property, get_settings
 from hospitality_pms.services.rooms import (
 	BLOCKING_MAINTENANCE,

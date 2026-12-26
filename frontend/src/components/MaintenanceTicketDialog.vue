@@ -103,6 +103,30 @@
             </div>
           </div>
 
+          <!--
+            The room is sold from the day after this one, so a repair that takes more or less
+            time has its date moved here before it is verified.
+          -->
+          <div v-if="closedUntil" class="space-y-2 rounded border border-outline-gray-1 p-3">
+            <div class="flex flex-wrap items-end gap-2">
+              <FormControl
+                v-model="lastDay"
+                type="date"
+                class="min-w-48 grow"
+                :label="t('page.maintenance.oos_until')"
+              />
+              <Button
+                variant="subtle"
+                :loading="busy === 'move'"
+                :disabled="!lastDay || lastDay === closedUntil"
+                @click="doMoveEnd"
+              >
+                {{ t('page.maintenance.move_end') }}
+              </Button>
+            </div>
+            <p class="text-xs text-ink-gray-5">{{ t('page.maintenance.sold_again') }}</p>
+          </div>
+
           <div class="flex flex-wrap gap-2">
             <Button v-if="canStart" variant="solid" :loading="busy === 'start'" @click="doStart">
               {{ t('page.maintenance.start_work') }}
@@ -134,6 +158,7 @@ import {
   completeMaintenanceWorkResource,
   logMaintenanceWorkResource,
   maintenanceTicketResource,
+  moveEndResource,
   priorityTheme,
   startMaintenanceWorkResource,
   ticketStatusTheme,
@@ -159,6 +184,7 @@ const assignRes = assignMaintenanceTicketResource()
 const startRes = startMaintenanceWorkResource()
 const logWorkRes = logMaintenanceWorkResource()
 const completeWorkRes = completeMaintenanceWorkResource()
+const moveEndRes = moveEndResource()
 
 const busy = ref('')
 const errorMessage = ref('')
@@ -166,8 +192,10 @@ const technician = ref('')
 const workDone = ref('')
 const workMinutes = ref('')
 const workParts = ref('')
+const lastDay = ref('')
 
 const current = computed(() => detail.data?.ticket || props.ticket)
+const closedUntil = computed(() => detail.data?.closed_until || '')
 const workLogs = computed(() => detail.data?.work_logs || [])
 
 const canAssign = computed(() => ['Open', 'In Progress'].includes(current.value?.ticket_status))
@@ -192,9 +220,14 @@ watch(
     workDone.value = ''
     workMinutes.value = ''
     workParts.value = ''
+    lastDay.value = closedUntil.value
     detail.fetch({ ticket: name })
   },
 )
+
+watch(closedUntil, (day) => {
+  lastDay.value = day
+})
 
 async function reloadDetail() {
   if (props.ticket?.name) await detail.fetch({ ticket: props.ticket.name })
@@ -208,6 +241,20 @@ async function doAssign() {
   try {
     await assignRes.submit({ ticket: current.value.name, technician: technician.value.trim() })
     technician.value = ''
+    await reloadDetail()
+  } catch (error) {
+    errorMessage.value = normaliseError(error).message
+  } finally {
+    busy.value = ''
+  }
+}
+
+async function doMoveEnd() {
+  busy.value = 'move'
+  errorMessage.value = ''
+
+  try {
+    await moveEndRes.submit({ ticket: current.value.name, until_date: lastDay.value })
     await reloadDetail()
   } catch (error) {
     errorMessage.value = normaliseError(error).message

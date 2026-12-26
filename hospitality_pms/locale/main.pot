@@ -12629,6 +12629,80 @@ msgstr ""
 msgid "The request snapshot kept for reconciliation: what would have been sent to ERPNext for this attempt."
 msgstr ""
 
+#: hospitality_pms/services/rooms.py
+#, python-brace-format
+msgid "Room {0} is closed from {1} to {2}. Choose another room."
+msgstr ""
+
+#: hospitality_pms/patches/v16_7/close_rooms_by_the_dates_of_their_blocks.py
+#, python-brace-format
+msgid "Maintenance ticket {0} is not verified"
+msgstr ""
+
+#: hospitality_pms/services/rooms.py
+#, python-brace-format
+msgid "Closed by room block {0}"
+msgstr ""
+
+#: hospitality_pms/services/rooms.py
+#, python-brace-format
+msgid "Room block {0} is over"
+msgstr ""
+
+#: hospitality_pms/services/rooms.py
+#, python-brace-format
+msgid ""
+"Room {0} is closed for repair. Verify maintenance ticket {1} to open it."
+msgstr ""
+
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid "Room {0} is needed for another stay already sold. Give room {1} instead. Its repair should end before this stay."
+msgstr ""
+
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid ""
+"Room {0} is needed for another stay already sold. Give room {1} instead."
+msgstr ""
+
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
+msgid ""
+"Room {0} is needed for another stay already sold. Give room {1} instead, "
+"once it is ready for a guest."
+msgstr ""
+
+#: hospitality_pms/services/maintenance.py
+msgid "Choose the last day the room is closed."
+msgstr ""
+
+#: hospitality_pms/services/maintenance.py
+#, python-brace-format
+msgid "Ticket {0} does not keep a room out of service."
+msgstr ""
+
+#: hospitality_pms/services/maintenance.py
+msgid ""
+"The last day cannot be before today. Verify the repair to open the room "
+"now."
+msgstr ""
+
+#: hospitality_pms/hospitality_rooms/doctype/room_block/room_block.py
+#, python-brace-format
+msgid "Last day moved from {0} to {1}"
+msgstr ""
+
+#: hospitality_pms/hospitality_rooms/doctype/hotel_room/hotel_room.json
+msgid "Closed by Room Block"
+msgstr ""
+
+#: hospitality_pms/hospitality_rooms/doctype/hotel_room/hotel_room.json
+msgid ""
+"The Room Block that closes this room today. Without one, a room out of "
+"sale was closed by hand."
+msgstr ""
+
 #: hospitality_pms/services/room_plan.py
 #, python-brace-format
 msgid ""

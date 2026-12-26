@@ -100,13 +100,18 @@ const roomOptions = computed(() =>
   (rooms.data || []).map((room) => ({
     label: room.ready
       ? room.room_number
-      : `${room.room_number} (${t('page.reservation.unready_room')})`,
+      : `${room.room_number} (${t(room.under_repair ? 'page.reservation.under_repair' : 'page.reservation.unready_room')})`,
     value: room.name,
   })),
 )
 
 const selected = computed(() => (rooms.data || []).find((room) => room.name === form.room) || null)
-const selectedUnready = computed(() => Boolean(selected.value && !selected.value.ready))
+// A room under repair is listed for a day after it. Only one that also has to be cleaned needs the override.
+const selectedUnready = computed(() => {
+  const room = selected.value
+  if (!room || room.ready) return false
+  return !(room.under_repair && ['Clean', 'Inspected'].includes(room.housekeeping_status))
+})
 
 /** The stay the list came back empty for. */
 const askedStay = computed(() =>

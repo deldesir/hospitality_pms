@@ -27,6 +27,7 @@
             :label="t('page.stay.new_room')"
             :options="roomOptions"
           />
+          <p v-if="unready" class="text-p-sm text-ink-amber-3">{{ t('page.stay.new_room_unready') }}</p>
 
           <FormControl
             v-model="form.reason"
@@ -43,7 +44,7 @@
           <Button
             variant="solid"
             :loading="saving"
-            :disabled="!form.room || !form.reason.trim()"
+            :disabled="!form.room || unready || !form.reason.trim()"
             @click="submit"
           >
             {{ t('page.stay.change_room') }}
@@ -94,6 +95,9 @@ const roomOptions = computed(() =>
       value: room.name,
     })),
 )
+
+// Listed when it is the one to give. The guest moves once it is clean.
+const unready = computed(() => (rooms.data || []).some((room) => room.name === form.room && !room.ready))
 
 watch(
   () => [props.modelValue, props.stay?.name],

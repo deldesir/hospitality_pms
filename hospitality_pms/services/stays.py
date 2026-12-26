@@ -19,12 +19,14 @@ from hospitality_pms.services.availability import stay_nights
 from hospitality_pms.services import reservations as reservation_service
 from hospitality_pms.services import rooms as room_service
 from hospitality_pms.services.availability import (
+	assert_leaves_a_room,
 	authorise_overbooking,
 	check_availability,
 	decide,
 	lock_room_type,
 	nights_between,
 	overbooking_evidence,
+	still_to_come,
 )
 from hospitality_pms.services.base import (
 	STAY_ORCHESTRATION,
@@ -260,7 +262,7 @@ def check_in(
 	# import or Desk without ever passing those checks, and the old fast path
 	# skipped them exactly when the room had not been validated. assign_room writes
 	# the same value back when it is unchanged, so this is a no-op beyond the checks.
-	reservation_service.assign_room(reservation, room_line, room, allow_unready=allow_unready_room)
+	reservation_service.assign_room(reservation, room_line, room, allow_unready=allow_unready_room, taken_now=True)
 
 	# The line says what it sells (written from its rate plan when the reservation was
 	# validated): a night, a day use or hourly blocks. The stay copies it, and the charge
@@ -743,6 +745,18 @@ def change_room(
 			refusal=_(
 				"The rooms of type {0} still free are needed for stays already sold. Choose a room of another type."
 			).format(target_type),
+		)
+	else:
+		# Within the type the count is unchanged, and the room may still be the only one left that
+		# can take a stay sold without a room.
+		assert_leaves_a_room(
+			doc.property,
+			target_type,
+			new_room,
+			**still_to_come(doc.property, interval_start, interval_end, doc.get("arrival_time"), doc.get("departure_time")),
+			exclude_line=line_name,
+			exclude_stay=stay,
+			taken_now=True,
 		)
 
 	previous_room = doc.room

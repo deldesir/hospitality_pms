@@ -31,6 +31,7 @@ from hospitality_pms.services import reservations as reservation_service
 from hospitality_pms.services import rooms as room_service
 from hospitality_pms.services import short_stay
 from hospitality_pms.services import stays as stay_service
+from hospitality_pms.services.availability import late_repairs
 from hospitality_pms.services.property import (
 	get_business_date,
 	get_property,
@@ -157,7 +158,10 @@ def get_room_states(property_name: str, rooms: list[str] | None = None) -> dict[
 		# had gone stale to `Vacant` mid-stay was counted as vacant and clean while
 		# a guest was asleep in it.
 		row["occupied_now"] = row["name"] in occupied_now
-		row["ready"] = bool(row.get("housekeeping_status") in room_service.READY_HOUSEKEEPING)
+		row["ready"] = (
+			row.get("housekeeping_status") in room_service.READY_HOUSEKEEPING
+			and row.get("maintenance_status") not in room_service.BLOCKING_MAINTENANCE
+		)
 
 	return {row["name"]: row for row in records}
 
@@ -1515,9 +1519,11 @@ def _block_bars(property_name: str, rooms: list[str], from_date, to_date) -> lis
 			"to_date": (">=", from_date),
 		},
 		fields=["name", "room", "block_type", "from_date", "to_date", "reason"],
-		order_by="room asc, from_date asc",
 		limit_page_length=0,
 	)
+	# A repair that is late closes its room until today, as the availability count has it.
+	late = {name: block for name, block in late_repairs(property_name, from_date).items() if block["room"] in rooms}
+	records = [row for row in records if row["name"] not in late] + list(late.values())
 
 	return [
 		{
@@ -1530,7 +1536,7 @@ def _block_bars(property_name: str, rooms: list[str], from_date, to_date) -> lis
 			"to_date": str(row["to_date"]),
 			"reason": row["reason"] or "",
 		}
-		for row in records
+		for row in sorted(records, key=lambda row: (row["room"], getdate(row["from_date"])))
 	]
 
 

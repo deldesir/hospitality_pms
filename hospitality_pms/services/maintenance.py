@@ -5,6 +5,10 @@ order removes sellable inventory, so it raises a real Room Block rather than
 just setting a flag - which means availability, the room rack and revenue all
 see the same thing. Releasing it back requires verification by a manager
 (Workflow Matrix section 6).
+
+The block ends on the date the repair should. The room is sold from the day
+after, and a guest gets into it only once the repair is verified. A repair that
+is late keeps the room out of sale today too (`availability.late_repairs`).
 """
 
 import frappe
@@ -41,6 +45,9 @@ TRANSITIONS = {
 }
 
 #: Taking a room out of service, and releasing it again, are manager decisions.
+#: How many more days a room is closed when nobody says when the repair ends.
+REPAIR_DAYS = 7
+
 OOS_ROLES = (
 	"Maintenance Manager",
 	"Hotel Manager",
@@ -227,29 +234,25 @@ def take_out_of_service(ticket: str, status: str, reason: str, *, until_date=Non
 	if not doc.room:
 		throw(_("Ticket {0} is not against a room.").format(ticket), exc=HospitalityPMSError)
 
-	# Idempotent under a double-click or a retried request: a ticket already
-	# covered by its own submitted, Active Room Block does not get a second one.
-	# `lock_and_get_doc` read `room_block` currently under the lock, but the
-	# block it names must be read currently too - a plain read of it would be
-	# answered from this transaction's pre-lock snapshot, which predates the
-	# winner *inserting* that block, so the block would look absent and the guard
-	# would fall through and raise a second one. `lock_and_find` reads it with a
-	# locking read, so the winner's just-committed block is visible.
-	if doc.room_block:
-		existing = lock_and_find(
-			BLOCK_DOCTYPE, {"name": doc.room_block}, ["docstatus", "status", "room"]
-		)
+	# The room before its blocks, as everybody who gives or closes a room takes them.
+	lock_document(room_service.ROOM_DOCTYPE, doc.room)
 
-		if existing and existing.docstatus == 1 and existing.status == "Active" and existing.room == doc.room:
-			return {
-				"ticket": ticket,
-				"room": doc.room,
-				"status": doc.out_of_service_status or status,
-				"room_block": doc.room_block,
-			}
+	# Idempotent under a double-click or a retried request: a ticket already covered by its own
+	# submitted, Active Room Block does not get a second one. The block is read currently too - a
+	# plain read of it would be answered from this transaction's pre-lock snapshot, which predates
+	# the winner *inserting* that block, so the block would look absent and the guard would fall
+	# through and raise a second one.
+	existing = _blocks_of(doc, current=True)
+	if existing:
+		return {
+			"ticket": ticket,
+			"room": doc.room,
+			"status": doc.out_of_service_status or status,
+			"room_block": existing[-1].name,
+		}
 
 	business_date = get_business_date(doc.property)
-	until_date = getdate(until_date or add_days(business_date, 7))
+	until_date = getdate(until_date or add_days(business_date, REPAIR_DAYS))
 
 	block = frappe.get_doc(
 		{
@@ -289,6 +292,63 @@ def take_out_of_service(ticket: str, status: str, reason: str, *, until_date=Non
 	)
 
 	return {"ticket": ticket, "room": doc.room, "status": status, "room_block": block.name}
+
+
+def _blocks_of(ticket, *, current: bool = False) -> list:
+	"""The Room Blocks that keep the room of this ticket out of service, the one that ends last at the end.
+
+	Found by the ticket they name, and not by the one the ticket names: a block cancelled and amended
+	in Desk is a new record, and it closes the room for the same repair.
+	"""
+	if not ticket.room:
+		return []
+
+	return frappe.db.get_values(
+		BLOCK_DOCTYPE,
+		{
+			"room": ticket.room,
+			"reference_doctype": TICKET_DOCTYPE,
+			"reference_name": ticket.name,
+			"docstatus": 1,
+			"status": "Active",
+		},
+		["name", "to_date"],
+		as_dict=True,
+		order_by="to_date asc",
+		for_update=current,
+	)
+
+
+def move_end(ticket: str, until_date) -> dict:
+	"""Move the date a room out of service should be back, for a repair that takes more or less time.
+
+	The room is sold from the day after, so the date matters to the desk before the repair is done.
+	"""
+	require_role(OOS_ROLES)
+
+	if not until_date:
+		throw(_("Choose the last day the room is closed."), exc=HospitalityPMSError)
+
+	doc = lock_and_get_doc(TICKET_DOCTYPE, ticket)
+	blocks = _blocks_of(doc)
+	if not blocks or doc.ticket_status in (COMPLETED, CANCELLED):
+		throw(_("Ticket {0} does not keep a room out of service.").format(ticket), exc=HospitalityPMSError)
+
+	if getdate(until_date) < getdate(get_business_date(doc.property)):
+		throw(
+			_("The last day cannot be before today. Verify the repair to open the room now."), exc=HospitalityPMSError
+		)
+
+	frappe.get_doc(BLOCK_DOCTYPE, blocks[-1].name).end_on(until_date)
+
+	return {"ticket": ticket, "room": doc.room, "closed_until": str(getdate(until_date))}
+
+
+def closed_until(ticket) -> str | None:
+	"""The last day the room of this ticket is closed, or None when it is not kept out of service."""
+	blocks = _blocks_of(ticket)
+
+	return str(blocks[-1].to_date) if blocks else None
 
 
 def complete_work(ticket: str, *, notes: str | None = None) -> str:
@@ -339,23 +399,15 @@ def verify_and_release(ticket: str, *, passed: bool, notes: str | None = None) -
 
 	_transition(doc, COMPLETED)
 
-	released = False
-	if doc.room_block and frappe.db.exists(BLOCK_DOCTYPE, doc.room_block):
-		block = frappe.get_doc(BLOCK_DOCTYPE, doc.room_block)
-		if block.docstatus == 1 and block.status == "Active":
-			block.flags.ignore_permissions = True
-			block.release()
+	released = still_out = False
+	if doc.room:
+		lock_document(room_service.ROOM_DOCTYPE, doc.room)
+
+		for block in _blocks_of(doc, current=True):
+			frappe.get_doc(BLOCK_DOCTYPE, block.name).release()
 			released = True
 
-	if doc.room:
-		room_service.set_status(
-			doc.room,
-			room_service.MAINTENANCE,
-			"Operational",
-			reason=_("Verified and released after ticket {0}").format(ticket),
-			reference_doctype=TICKET_DOCTYPE,
-			reference_name=ticket,
-		)
+		still_out = _open_again(doc)
 
 	frappe.db.set_value(
 		TICKET_DOCTYPE,
@@ -370,7 +422,37 @@ def verify_and_release(ticket: str, *, passed: bool, notes: str | None = None) -
 		update_modified=True,
 	)
 
-	return {"ticket": ticket, "passed": True, "room_released": released}
+	return {"ticket": ticket, "passed": True, "room_released": released and not still_out}
+
+
+def _open_again(doc) -> bool:
+	"""Put the room of a verified ticket back in service, unless another ticket keeps it. Says whether one does.
+
+	A ticket with a Room Block keeps the room as it is. One that somebody has started without a block
+	has the room under maintenance. The check of the last of them opens the room.
+	"""
+	if room_service.open_repairs([doc.room], current=True):
+		return True
+
+	other = frappe.db.get_value(
+		TICKET_DOCTYPE,
+		{"room": doc.room, "name": ("!=", doc.name), "ticket_status": ("in", (IN_PROGRESS, VERIFICATION))},
+		"name",
+	)
+	room_service.set_status(
+		doc.room,
+		room_service.MAINTENANCE,
+		"Under Maintenance" if other else "Operational",
+		reason=(
+			_("Maintenance ticket {0} is not verified").format(other)
+			if other
+			else _("Verified and released after ticket {0}").format(doc.name)
+		),
+		reference_doctype=TICKET_DOCTYPE,
+		reference_name=other or doc.name,
+	)
+
+	return bool(other)
 
 
 def _transition(doc, target: str):

@@ -44,6 +44,17 @@ def expire_booking_requests():
 	return _for_each_property("booking request expiry", expire_due)
 
 
+def follow_room_blocks():
+	"""Show on the rooms which of them a block closes today.
+
+	The night audit does it when it moves the date. This is for a date that moved another way, by a
+	restored backup for one, and no sale depends on it: those read the dates of the blocks.
+	"""
+	from hospitality_pms.services.rooms import follow_blocks
+
+	return _for_each_property("room blocks", follow_blocks)
+
+
 def forget_old_booking_requests():
 	"""Delete the booking requests that came to nothing, and the numbers no longer needed.
 

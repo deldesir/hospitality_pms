@@ -8,7 +8,7 @@ room type, and the ones asked for, each in one room for its whole length.
 
 What may move
 -------------
-* A guest in the house keeps the room, and a room closed by a block stays closed.
+* A guest in the house keeps the room, and a room closed by a block stays closed on its dates.
 * A stay without a room may have any room.
 * The past is left out. A guest in the house is asked about from now on, whatever room they had before.
 * A stay whose room was given ahead keeps it when a plan allows it. Otherwise the plan moves as few
@@ -116,6 +116,77 @@ def find_rooms(
 	Returns `fits` and `changes`, as the module says. Each change is a dict with `reservation`,
 	`room_line`, `from_room` and `to_room`.
 	"""
+	question = _question(property_name, room_type, wanted, exclude_reservation, exclude_line, current, since)
+	if not question:
+		return _answer(None)
+	try:
+		changes = question.search([*question.held, *question.asked]).run()
+		if changes is not None:
+			return _answer(True, changes)
+		# No room for them. The house has to have a plan without them for that to mean something.
+		alone = question.search(question.held).run()
+	except _GivenUp:
+		return _answer(None)
+	return _answer(None if alone is None else False)
+
+
+def rooms_to_leave(
+	property_name: str, room_type: str, line, free: list, *, ask: str | None = None, exclude_line=None, since: int | None = None
+) -> dict:
+	"""The `free` rooms this line should not have, each with the room to give instead.
+
+	Every room of `free` can take the line. One is to be left when a stay already sold would have no
+	room without it, and another of them would do. That other is the first in the order given, not a
+	smoking room for one that is not, nor a room without access for a wheelchair for one that has it.
+	Where no other would do, the room is not in the answer and the desk goes on. `ask` is about one of
+	them only. The rest is as `find_rooms` takes it.
+
+	A plain read, though a room is about to be given: a lock on the lines of other bookings, taken by
+	two desks that each hold their own, would make them wait for each other. That no room goes to two
+	guests is answered under the room's lock (`reservations._assert_room_free`), and never here.
+	"""
+	question = _question(property_name, room_type, [line], None, exclude_line, False, since) if len(free) > 1 else None
+	if not question:
+		return {}
+	[piece, *_others] = question.asked
+	kept = defaultdict(list)
+	for other in question.held:
+		if other.room:
+			kept[other.room].append((other.start, other.end, other.first, other.last, other.block, other.short, other.movable))
+	known, left = {}, 2 * BUDGET
+
+	def fits(room: str) -> bool | None:
+		nonlocal left
+		alike = tuple(sorted(kept[room]))                      # two rooms with the same stays get the same answer
+		if alike not in known:
+			if left <= 0:
+				return None
+			piece.only = room
+			allowed = min(left, BUDGET)
+			try:
+				search = question.search([*question.held, *question.asked], allowed)
+				known[alike] = search.run() is not None
+				left -= search.spent
+			except _GivenUp:
+				known[alike] = None
+				left -= allowed
+		return known[alike]
+
+	leave = {}
+	for row in free:
+		if ask in (None, row["name"]) and fits(row["name"]) is False:
+			other = next((other for other in free if other is not row and _would_do(other, row) and fits(other["name"])), None)
+			if other:
+				leave[row["name"]] = other
+	return leave
+
+
+def _would_do(other, row) -> bool:
+	return bool(other["is_smoking"]) == bool(row["is_smoking"]) and (other["is_accessible"] or not row["is_accessible"])
+
+
+def _question(property_name, room_type, wanted, exclude_reservation, exclude_line, current, since):
+	"""The `wanted` lines and all a plan for them has to respect, as pieces, or None when there is nothing to ask."""
 	check_in, check_out = house_hours(property_name)
 	clock = get_local_now(property_name)
 	now = clock.date().toordinal() * DAY + minutes(clock)
@@ -123,7 +194,7 @@ def find_rooms(
 	inside = bool(exclude_line) and not _states(property_name, [exclude_line])[exclude_line].isdisjoint(IN_THE_ROOM)
 	rooms = sorted(room["name"] for room in _physical_rooms(property_name, room_type) if _is_sellable(room))
 	if any(getdate(line.get("departure_date")) < getdate(line.get("arrival_date")) for line in wanted):
-		return _answer(None)                                  # no stay at all, which the count says
+		return None                                           # no stay at all, which the count says
 	asked = []
 	for line in wanted:
 		pieces = _pieces(line, check_in, check_out)
@@ -141,7 +212,7 @@ def find_rooms(
 		asked += pieces
 	asked = _from(today, asked)
 	if not asked:
-		return _answer(None)
+		return None
 
 	cleaning = cleaning_minutes(property_name)
 	sold, blocks = _around(
@@ -155,15 +226,11 @@ def find_rooms(
 		current,
 	)
 	overlap = max(check_out - check_in, 0)
-	try:
-		changes = _Search(rooms, cleaning, [*blocks, *sold, *asked], overlap).run()
-		if changes is not None:
-			return _answer(True, changes)
-		# No room for them. The house has to have a plan without them for that to mean something.
-		alone = _Search(rooms, cleaning, [*blocks, *sold], overlap).run()
-	except _GivenUp:
-		return _answer(None)
-	return _answer(None if alone is None else False)
+	return frappe._dict(
+		held=[*blocks, *sold],
+		asked=asked,
+		search=lambda pieces, budget=BUDGET: _Search(rooms, cleaning, pieces, overlap, budget),
+	)
 
 
 def _answer(fits, changes=()) -> frappe._dict:
@@ -299,8 +366,9 @@ def _lines(property_name, room_type, low, high, exclude_reservation, exclude_lin
 class _Search:
 	"""Places the pieces in the rooms, moving as few stays given a room ahead as it can."""
 
-	def __init__(self, rooms, cleaning: int, pieces, overlap: int = 0):
-		self.rooms, self.cleaning, self.left = rooms, cleaning, BUDGET
+	def __init__(self, rooms, cleaning: int, pieces, overlap: int = 0, budget: int = BUDGET):
+		self.rooms, self.cleaning, self.left, self.budget = rooms, cleaning, budget, budget
+		self.spent = 0
 		self.overlap = overlap                                # of the guest who leaves and the one who comes, in minutes
 		self.taken = {room: [] for room in rooms}
 		self.waiting: list[Piece] = []
@@ -337,7 +405,7 @@ class _Search:
 				if self.place(self.waiting, moves):
 					return self.in_order()
 		except _GivenUp:
-			self.left = BUDGET
+			self.left = self.budget
 			changes = self.one_pass(before)
 			if changes is None:
 				raise
@@ -378,6 +446,7 @@ class _Search:
 
 	def spend(self, steps: int):
 		self.left -= steps
+		self.spent += steps
 		if self.left < 0:
 			raise _GivenUp
 
@@ -553,6 +622,20 @@ def not_this_room(rooms) -> str:
 		"Room {0} cannot be kept for all of this stay: it is closed, or needed for another stay already sold. "
 		"Choose another room."
 	).format(", ".join(numbers))
+
+
+def give_another(room: str, other) -> str:
+	"""Why a room is not given though it is free, and which one to give instead."""
+	number = frappe.db.get_value("Hotel Room", room, "room_number") or room
+	if other["ready"]:
+		return _("Room {0} is needed for another stay already sold. Give room {1} instead.").format(number, other["room_number"])
+	if other["under_repair"]:
+		return _(
+			"Room {0} is needed for another stay already sold. Give room {1} instead. Its repair should end before this stay."
+		).format(number, other["room_number"])
+	return _(
+		"Room {0} is needed for another stay already sold. Give room {1} instead, once it is ready for a guest."
+	).format(number, other["room_number"])
 
 
 def no_single_room(room_type: str, lines) -> str:

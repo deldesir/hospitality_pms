@@ -27,6 +27,7 @@
   "status_col",
   "maintenance_status",
   "inventory_status",
+  "room_block",
   "attributes_section",
   "is_smoking",
   "is_accessible",
@@ -190,6 +191,15 @@
    "search_index": 1
   },
   {
+   "depends_on": "room_block",
+   "description": "The Room Block that closes this room today. Without one, a room out of sale was closed by hand.",
+   "fieldname": "room_block",
+   "fieldtype": "Data",
+   "label": "Closed by Room Block",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "attributes_section",
    "fieldtype": "Section Break",
    "label": "Attributes"
@@ -275,7 +285,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-08 17:18:56.835577",
+ "modified": "2026-12-26 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hospitality Rooms",
  "name": "Hotel Room",

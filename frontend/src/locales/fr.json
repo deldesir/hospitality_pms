@@ -912,6 +912,7 @@
   "page.stay.change_room_title": "Déplacer ce client vers une autre chambre",
   "page.stay.change_room_hint": "Seules les chambres libres pour le reste du séjour sont proposées. Une chambre dont un autre séjour déjà vendu a besoin n'y figure pas tant qu'une autre convient. Le changement est consigné sur le séjour.",
   "page.stay.new_room": "Nouvelle chambre",
+  "page.stay.new_room_unready": "Cette chambre doit être nettoyée avant que le client n'y entre.",
   "page.stay.change_room_reason": "Pourquoi le client change-t-il de chambre ?",
   "page.stay.no_rooms_free": "Aucune chambre de ce type n'est libre pour le reste du séjour.",
   "page.stay.moved": "Le client a été déplacé.",

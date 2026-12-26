@@ -629,6 +629,10 @@ def give_another(room: str, other) -> str:
 	number = frappe.db.get_value("Hotel Room", room, "room_number") or room
 	if other["ready"]:
 		return _("Room {0} is needed for another stay already sold. Give room {1} instead.").format(number, other["room_number"])
+	if other["under_repair"]:
+		return _(
+			"Room {0} is needed for another stay already sold. Give room {1} instead. Its repair should end before this stay."
+		).format(number, other["room_number"])
 	return _(
 		"Room {0} is needed for another stay already sold. Give room {1} instead, once it is ready for a guest."
 	).format(number, other["room_number"])

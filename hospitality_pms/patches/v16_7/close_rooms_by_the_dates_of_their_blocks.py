@@ -44,40 +44,54 @@ def execute():
 	):
 		block = _closed_by(room)
 		if block:
-			_keep_under_repair(room)
+			_back_under_repair(room)
 			frappe.db.set_value(ROOM_DOCTYPE, room, "room_block", block, update_modified=False)
+
+	for room in frappe.get_all(
+		ROOM_DOCTYPE,
+		filters={"maintenance_status": ("in", tuple(BLOCKING_MAINTENANCE)), "property": ("in", hotels)},
+		pluck="name",
+		limit_page_length=0,
+	):
+		_give_time(room)
 
 	# Every hotel: a block may cover today whose room was opened by hand.
 	for property_name in hotels:
 		follow_blocks(property_name)
 
 
-def _keep_under_repair(room: str):
-	"""A room closed by the block of a ticket still open: out of service, with a last day to come."""
+def _back_under_repair(room: str):
+	"""A room somebody put back in service while the block of an open ticket still closed it."""
+	repairs = open_repairs([room]).get(room)
+	if not repairs or frappe.db.get_value(ROOM_DOCTYPE, room, "maintenance_status") in BLOCKING_MAINTENANCE:
+		return
+
+	ticket = repairs[-1].reference_name
+	kept = frappe.db.get_value(TICKET_DOCTYPE, ticket, "out_of_service_status")
+	set_status(
+		room,
+		MAINTENANCE,
+		kept if kept in BLOCKING_MAINTENANCE else "Out of Service",
+		reason=_("Maintenance ticket {0} is not verified").format(ticket),
+		reference_doctype=TICKET_DOCTYPE,
+		reference_name=ticket,
+		force=True,
+	)
+
+
+def _give_time(room: str):
+	"""Move the last day of a repair that is late, whatever the inventory status of its room."""
 	repairs = open_repairs([room]).get(room)
 	if not repairs:
 		return
 
-	repair = repairs[-1]
-	property_name, status = frappe.db.get_value(ROOM_DOCTYPE, room, ["property", "maintenance_status"])
-	if status not in BLOCKING_MAINTENANCE:
-		kept = frappe.db.get_value(TICKET_DOCTYPE, repair.reference_name, "out_of_service_status")
-		set_status(
-			room,
-			MAINTENANCE,
-			kept if kept in BLOCKING_MAINTENANCE else "Out of Service",
-			reason=_("Maintenance ticket {0} is not verified").format(repair.reference_name),
-			reference_doctype=TICKET_DOCTYPE,
-			reference_name=repair.reference_name,
-			force=True,
-		)
-
-	day = latest_day(property_name)
-	if getdate(repair.to_date) < day:
+	block = repairs[-1]
+	day = latest_day(frappe.db.get_value(ROOM_DOCTYPE, room, "property"))
+	if getdate(block.to_date) < day:
 		until = add_days(day, REPAIR_DAYS)
-		frappe.db.set_value(BLOCK_DOCTYPE, repair.name, "to_date", until)
-		frappe.get_doc(BLOCK_DOCTYPE, repair.name).add_comment(
-			"Info", _("Last day moved from {0} to {1}").format(repair.to_date, until)
+		frappe.db.set_value(BLOCK_DOCTYPE, block.name, "to_date", until)
+		frappe.get_doc(BLOCK_DOCTYPE, block.name).add_comment(
+			"Info", _("Last day moved from {0} to {1}").format(block.to_date, until)
 		)
 
 

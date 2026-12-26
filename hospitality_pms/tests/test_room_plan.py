@@ -336,6 +336,8 @@ class TestRoomPlan(IntegrationTestCase):
 			str(self.day(1)), str(self.day(2)), room_type, self.prop, include_unready=1, exclude_line=self.line_of(one)["name"]
 		)
 		self.assertEqual({row["name"]: (row["ready"], row["under_repair"]) for row in rows}, {rooms[1]: (False, True), rooms[2]: (True, False)})
+		self.closed(rooms[2], self.day(1))
+		self.turned_down(AvailabilityError, self.told(rooms[1]) + "[.] Its repair should end", self.given, one, rooms[0])
 
 	def test_a_smoking_room_or_one_without_access_is_no_other_room(self):
 		"""The first house again. The second room is a smoking room, then the first is the one with access."""
@@ -484,7 +486,7 @@ class TestRoomSearch(UnitTestCase):
 		self.assertGreater(left, 30)
 		self.assertGreater(none_would_do, 30)
 
-	def test_a_search_that_is_cut_short_leaves_no_room(self):
+	def test_a_search_that_is_cut_short_is_not_an_error(self):
 		"""With next to no steps allowed nothing is proven, and the desk goes on. It is never an error."""
 		dice = random.Random(2031)
 		for hotel in range(1000):

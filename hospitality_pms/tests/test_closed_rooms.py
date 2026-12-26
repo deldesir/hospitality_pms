@@ -381,6 +381,69 @@ class TestClosedRooms(IntegrationTestCase):
 		self.repaired(leak)
 		self.in_house(booked, room)
 
+	def test_a_room_somebody_works_in_stays_closed_when_another_repair_ends(self):
+		"""One room. A leak is being repaired, with no date, and the television is repaired and verified meanwhile."""
+		room_type, [room], _night, _day = self.own_type("CLSZ", 1)
+		for block in (False, True):
+			leak, television = (
+				maintenance_service.create_ticket(self.prop, title=title, description="Bathroom", room=room) for title in ("Leak", "Television")
+			)
+			for ticket in (leak, television):
+				self.world.fixtures.track("Maintenance Ticket", ticket)
+			if block:                                                                                   # the television has the date
+				maintenance_service.take_out_of_service(television, "Out of Order", "Smoke", until_date=self.day(3))
+				self.world.fixtures.track("Room Block", frappe.db.get_value("Maintenance Ticket", television, "room_block"))
+			maintenance_service.start_work(leak)
+			self.repaired(television)
+			self.assertEqual(frappe.db.get_value("Hotel Room", room, "maintenance_status"), "Under Maintenance")
+			self.assertEqual([self.free(room_type, day) for day in (0, 9)], [0, 0])
+			maintenance_service.complete_work(leak)
+			maintenance_service.verify_and_release(leak, passed=True)
+			frappe.db.commit()
+			self.assertEqual(frappe.db.get_value("Hotel Room", room, "maintenance_status"), "Operational")
+			self.assertEqual([self.free(room_type, day) for day in (0, 9)], [1, 1])
+
+	def test_the_block_of_a_repair_amended_in_desk_is_still_its_block(self):
+		"""Two rooms. The block of a repair is cancelled and amended to day 5, and copied to the other room for day 0."""
+		room_type, rooms, _night, _day = self.own_type("CLTA", 2)
+		ticket = self.under_repair(rooms[0], 1)
+		first = frappe.get_doc("Room Block", frappe.db.get_value("Maintenance Ticket", ticket, "room_block"))
+		first.cancel()
+		amended, copied = frappe.copy_doc(first), frappe.copy_doc(first)
+		amended.update({"docstatus": 0, "amended_from": first.name, "to_date": self.day(5)})
+		copied.update({"docstatus": 0, "room": rooms[1], "to_date": self.today})
+		for block in (amended, copied):
+			block.insert(ignore_permissions=True)
+			self.world.fixtures.track("Room Block", block.name)
+			block.submit()
+		frappe.db.commit()
+
+		self.assertEqual(maintenance_api.get_ticket(ticket)["closed_until"], str(self.day(5)))
+		self.assertEqual(maintenance_service.take_out_of_service(ticket, "Out of Service", "Leak")["room_block"], amended.name)
+		maintenance_api.move_end(ticket, str(self.day(6)))
+		self.assertEqual([self.free(room_type, day) for day in (0, 6, 7)], [0, 1, 2])
+		rooms_api.set_room_status(rooms[1], "Inventory", "Available")                                 # no repair of its own
+		self.assertEqual(self.free(room_type, 0), 1)
+		self.repaired(ticket)
+		self.assertEqual(self.state(rooms[0]), ("Available", None))
+		self.assertEqual(self.free(room_type, 0), 2)
+
+	def test_an_arrival_waits_for_a_room_under_repair(self):
+		"""The room of an arrival is clean, and its repair is late. The boards do not call it ready."""
+		room_type, [room], night, _day = self.own_type("CLTB", 1)
+		ticket = self.under_repair(room, 0)
+		booked = self.confirmed(room_type, night, arrival=self.day(1), departure=self.day(2))
+		self.give(booked, room)
+		self.hotel_day(1)
+
+		def ready():
+			[row] = [row for row in front_office_service.get_arrivals_board(self.prop)["rows"] if row["reservation"] == booked]
+			return row["room_ready"]
+
+		self.assertFalse(ready())
+		self.repaired(ticket)
+		self.assertTrue(ready())
+
 	def test_a_room_is_put_back_in_service_by_its_ticket_only(self):
 		_type, [room], _night, _day = self.own_type("CLSW", 1)
 		ticket = self.under_repair(room, 3)
@@ -512,9 +575,10 @@ class TestClosedRooms(IntegrationTestCase):
 		self.assertEqual([self.free(room_type, day) for day in (0, 3, 6)], [2, 3, 2])
 
 	def test_the_upgrade_keeps_a_late_repair_closed_for_a_week(self):
-		"""Two rooms out of service since a date that has passed, `Blocked` on every date as before. The second was
-		called operational by hand under its ticket. Both stay closed for seven more days, and are out of service."""
-		room_type, rooms, _night, _day = self.own_type("CLSY", 2)
+		"""Three rooms out of service since a date that has passed, `Blocked` on every date as before. The second was
+		called operational by hand under its ticket, and the third was opened by hand and is still out of service.
+		All stay closed for seven more days, and are out of service."""
+		room_type, rooms, _night, _day = self.own_type("CLSY", 3)
 		blocks = []
 		for room in rooms:
 			block = frappe.db.get_value("Maintenance Ticket", self.under_repair(room, 0), "room_block")
@@ -522,10 +586,11 @@ class TestClosedRooms(IntegrationTestCase):
 			frappe.db.set_value("Hotel Room", room, {"inventory_status": "Blocked", "room_block": None})
 			blocks.append(block)
 		frappe.db.set_value("Hotel Room", rooms[1], "maintenance_status", "Operational")
+		frappe.db.set_value("Hotel Room", rooms[2], "inventory_status", "Available")
 		with patch.object(upgrade, "latest_day", return_value=getdate(self.today)):
 			for _time in range(2):
 				upgrade.execute()
-				self.assertEqual([self.free(room_type, day) for day in (0, 7, 8)], [0, 0, 2])
+				self.assertEqual([self.free(room_type, day) for day in (0, 7, 8)], [0, 0, 3])
 				self.assertEqual([self.state(room) for room in rooms], [("Blocked", block) for block in blocks])
 				self.assertEqual(
 					{frappe.db.get_value("Hotel Room", room, "maintenance_status") for room in rooms}, {"Out of Service"}

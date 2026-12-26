@@ -912,6 +912,7 @@
   "page.stay.change_room_title": "Move this guest to another room",
   "page.stay.change_room_hint": "Only rooms free for the rest of the stay are offered. A room that another stay already sold needs is left out while a different one would do. The move is recorded against the stay.",
   "page.stay.new_room": "New room",
+  "page.stay.new_room_unready": "This room has to be cleaned before the guest moves.",
   "page.stay.change_room_reason": "Why is the guest moving?",
   "page.stay.no_rooms_free": "No room of this type is free for the rest of the stay.",
   "page.stay.moved": "The guest was moved.",

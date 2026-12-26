@@ -254,6 +254,9 @@
                   :label="t('page.walk_in.select_room')"
                   :options="roomOptions"
                 />
+                <p v-if="unreadyWithoutOverride" class="text-p-sm text-ink-amber-3">
+                  {{ t('page.walk_in.warning_room_not_ready') }}
+                </p>
 
                 <template v-if="!roomRows.length">
                   <EmptyState :message="t('page.walk_in.no_rooms')" />
@@ -676,12 +679,15 @@ function optionFor(guest) {
 // server records. Missing it is a form problem, so it is caught here.
 const overrideSatisfied = computed(() => !draft.allow_unready || Boolean(draft.readiness_reason.trim()))
 
+/** The list names a room to be cleaned when it is the one to give. It is taken with the override, or once clean. */
+const unreadyWithoutOverride = computed(() => Boolean(selectedRoom.value && !selectedRoom.value.ready && !draft.allow_unready))
+
 /** The furthest step the collected answers justify moving to. */
 const furthest = computed(() => {
   if (!draft.guest) return 0
   if (!datesValid.value) return 1
   if (!draft.room_type || !overrideSatisfied.value) return 2
-  if (nightsFull.value || hoursUnpriced.value || !selectedRoom.value) return 2
+  if (nightsFull.value || hoursUnpriced.value || !selectedRoom.value || unreadyWithoutOverride.value) return 2
   return 3
 })
 

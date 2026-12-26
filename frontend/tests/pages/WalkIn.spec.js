@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { formatDate } from '@/utils/format'
 
+import en from '@/locales/en.json'
+
 import { flush, mountOperational, resetStores, stubProperty, stubSession } from '../helpers'
 
 const { res } = vi.hoisted(() => ({ res: {} }))
@@ -74,7 +76,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-08-08T19:05:00Z') })
   res.context = resource({ business_date: BUSINESS_DATE, default_departure_date: '2026-08-09', currency: 'HTG' })
   res.search = resource({ room_types: { STD: { room_type_name: 'Standard', min_available: 3, bookable: true, fits_occupancy: true } } })
-  res.assignable = resource([{ name: 'ROOM-101', room_number: '101', is_ready: true }])
+  res.assignable = resource([{ name: 'ROOM-101', room_number: '101', ready: true }])
   res.quote = resource({ lines: [], total_amount: 1000, average_nightly_rate: 1000, currency: 'HTG', departure_time: '17:05:00' })
   res.guests = resource([])
   res.guest = resource({ name: 'G-2', guest_name: 'Rose Test', mobile_no: '+15550001111' })
@@ -117,6 +119,22 @@ describe('a stay sold by the block of hours', () => {
     expect(res.create.submit).toHaveBeenCalledWith(
       expect.objectContaining({ room: 'ROOM-101', departure_date: BUSINESS_DATE, arrival_time: '15:05', blocks: 1 }),
     )
+  })
+
+  it('goes on with a room to be cleaned only once the override is asked', async () => {
+    res.assignable = resource([{ name: 'ROOM-101', room_number: '101', ready: false }])
+    const wrapper = await mountOperational(WalkIn)
+    await chooseTwoHours(wrapper)
+    const next = () => wrapper.findAll('button').find((b) => b.text() === 'Next')
+    expect(wrapper.text()).toContain('has not been released by housekeeping')
+    expect(next().attributes('disabled')).toBeDefined()
+
+    field(wrapper, en['page.walk_in.override_checkbox']).vm.$emit('update:modelValue', true)
+    await flush()
+    field(wrapper, en['page.walk_in.override_reason']).vm.$emit('update:modelValue', 'The guest waits')
+    await flush()
+    expect(wrapper.text()).not.toContain('has not been released by housekeeping')
+    expect(next().attributes('disabled')).toBeUndefined()
   })
 
   it('says when the hours end the next day', async () => {

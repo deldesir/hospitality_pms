@@ -29,6 +29,9 @@ const ROOMS = [
 ]
 const page = new DOMWrapper(document.body)
 
+let wrapper
+const list = () => wrapper.findAllComponents({ name: 'FormControl' }).find((one) => one.props('type') === 'select')
+
 beforeEach(async () => {
   document.body.innerHTML = ''
   resetStores()
@@ -37,21 +40,21 @@ beforeEach(async () => {
   res.rooms = reactive({ data: null, loading: false, error: null })
   res.rooms.fetch = vi.fn(async () => (res.rooms.data = ROOMS))
   res.rooms.reset = vi.fn()
-  const wrapper = await mountOperational(AssignRoomDialog, { props: { modelValue: false, reservation: 'RES-1', line: LINE } })
+  wrapper = await mountOperational(AssignRoomDialog, { props: { modelValue: false, reservation: 'RES-1', line: LINE } })
   await wrapper.setProps({ modelValue: true })
   await flush()
 })
 
 describe('the rooms to assign', () => {
   it('names the ones to be cleaned and the ones under repair', () => {
-    const labels = page.findAll('option').map((option) => option.text())
-    expect(labels).toEqual(expect.arrayContaining(['101', '102 (Not ready)', '103 (Under repair)', '104 (Under repair)']))
+    const labels = list().vm.$attrs.options.map((option) => option.label)
+    expect(labels).toEqual(['101', '102 (Not ready)', '103 (Under repair)', '104 (Under repair)'])
   })
 
   it('asks for the override only where a room has to be cleaned', async () => {
     const asked = []
     for (const room of ROOMS) {
-      await page.find('select').setValue(room.name)
+      list().vm.$emit('update:modelValue', room.name)
       await flush()
       asked.push(page.find('input[type="checkbox"]').exists())
     }

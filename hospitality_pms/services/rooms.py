@@ -436,6 +436,7 @@ def open_repairs(rooms: Iterable[str], *, current: bool = False) -> dict[str, li
 	if not blocks:
 		return {}
 
+	# A block copied to another room still names the ticket of the first, which says nothing about this one.
 	unfinished = set(
 		frappe.get_all(
 			TICKET_DOCTYPE,
@@ -443,14 +444,15 @@ def open_repairs(rooms: Iterable[str], *, current: bool = False) -> dict[str, li
 				"name": ("in", [block.reference_name for block in blocks]),
 				"ticket_status": ("not in", FINISHED_TICKETS),
 			},
-			pluck="name",
+			fields=["name", "room"],
+			as_list=True,
 			limit_page_length=0,
 		)
 	)
 
 	repairs = {}
 	for block in blocks:
-		if block.reference_name in unfinished:
+		if (block.reference_name, block.room) in unfinished:
 			repairs.setdefault(block.room, []).append(block)
 
 	return repairs

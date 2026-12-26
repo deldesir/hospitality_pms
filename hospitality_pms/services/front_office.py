@@ -158,7 +158,10 @@ def get_room_states(property_name: str, rooms: list[str] | None = None) -> dict[
 		# had gone stale to `Vacant` mid-stay was counted as vacant and clean while
 		# a guest was asleep in it.
 		row["occupied_now"] = row["name"] in occupied_now
-		row["ready"] = bool(row.get("housekeeping_status") in room_service.READY_HOUSEKEEPING)
+		row["ready"] = (
+			row.get("housekeeping_status") in room_service.READY_HOUSEKEEPING
+			and row.get("maintenance_status") not in room_service.BLOCKING_MAINTENANCE
+		)
 
 	return {row["name"]: row for row in records}
 

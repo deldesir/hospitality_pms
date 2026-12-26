@@ -12657,6 +12657,11 @@ msgstr ""
 
 #: hospitality_pms/services/room_plan.py
 #, python-brace-format
+msgid "Room {0} is needed for another stay already sold. Give room {1} instead. Its repair should end before this stay."
+msgstr ""
+
+#: hospitality_pms/services/room_plan.py
+#, python-brace-format
 msgid ""
 "Room {0} is needed for another stay already sold. Give room {1} instead."
 msgstr ""

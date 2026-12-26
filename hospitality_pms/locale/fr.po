@@ -12639,6 +12639,11 @@ msgstr "L'instantané de la requête conservé pour le rapprochement : ce qui au
 msgid "Room {0} is closed from {1} to {2}. Choose another room."
 msgstr "La chambre {0} est fermée du {1} au {2}. Choisissez une autre chambre."
 
+#: hospitality_pms/patches/v16_7/close_rooms_by_the_dates_of_their_blocks.py
+#, python-brace-format
+msgid "Maintenance ticket {0} is not verified"
+msgstr "Le ticket de maintenance {0} n'est pas vérifié"
+
 #: hospitality_pms/services/rooms.py
 #, python-brace-format
 msgid "Closed by room block {0}"

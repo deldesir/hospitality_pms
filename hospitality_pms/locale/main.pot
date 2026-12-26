@@ -12634,6 +12634,11 @@ msgstr ""
 msgid "Room {0} is closed from {1} to {2}. Choose another room."
 msgstr ""
 
+#: hospitality_pms/patches/v16_7/close_rooms_by_the_dates_of_their_blocks.py
+#, python-brace-format
+msgid "Maintenance ticket {0} is not verified"
+msgstr ""
+
 #: hospitality_pms/services/rooms.py
 #, python-brace-format
 msgid "Closed by room block {0}"

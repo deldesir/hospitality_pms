@@ -487,8 +487,8 @@ class TestRoomSearch(UnitTestCase):
 	def test_a_search_that_is_cut_short_leaves_no_room(self):
 		"""With next to no steps allowed nothing is proven, and the desk goes on. It is never an error."""
 		dice = random.Random(2031)
-		for hotel in range(400):
-			rooms, pieces = self.hotel(dice, given=0.4)
+		for hotel in range(1000):
+			rooms, pieces = self.hotel(dice, given=0.95)
 			asked = pieces.pop()
 			asked.room, asked.movable = None, False
 			free = [frappe._dict(name=room, ready=True, room_number=room, is_smoking=0, is_accessible=0) for room in rooms]
@@ -497,7 +497,7 @@ class TestRoomSearch(UnitTestCase):
 				return room_plan._Search(rooms, self.CLEANING, all_pieces, budget=budget)
 
 			with (
-				patch.object(room_plan, "BUDGET", hotel % 20),
+				patch.object(room_plan, "BUDGET", 1 + hotel % 5),
 				patch.object(room_plan, "_question", return_value=frappe._dict(held=pieces, asked=[asked], search=search)),
 			):
 				self.assertIsInstance(room_plan.rooms_to_leave("P", "T", frappe._dict(), free), dict)

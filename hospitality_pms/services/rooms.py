@@ -35,6 +35,9 @@ LOG_DOCTYPE = "Room Status Log"
 BLOCK_DOCTYPE = "Room Block"
 TICKET_DOCTYPE = "Maintenance Ticket"
 
+#: What a ticket is when nobody works on it any more.
+FINISHED_TICKETS = ("Completed", "Cancelled")
+
 # ---------------------------------------------------------------------------
 # The four dimensions
 # ---------------------------------------------------------------------------
@@ -410,26 +413,68 @@ def closed_by_hand(state: dict) -> bool:
 	return status in BLOCKING_INVENTORY and not (status == "Blocked" and state.get("room_block"))
 
 
-def repairs_with_a_date(rooms: Iterable[str]) -> set[str]:
-	"""Those of `rooms` whose repair has a Room Block, so that its dates say when they are closed."""
+def open_repairs(rooms: Iterable[str], *, current: bool = False) -> dict[str, list[dict]]:
+	"""The repairs that keep each of `rooms` out of service, by room: the Room Blocks of its open tickets.
+
+	A room may have several, the one that ends last at the end of the list. It is back in service
+	when none of them is here any more.
+	`current` is for a caller who holds the lock of the room and decides on the answer.
+	"""
 	rooms = list(rooms)
 
 	if not rooms:
-		return set()
+		return {}
 
-	return set(
+	blocks = frappe.db.get_values(
+		BLOCK_DOCTYPE,
+		{"room": ("in", rooms), "docstatus": 1, "status": "Active", "reference_doctype": TICKET_DOCTYPE},
+		["name", "room", "reference_name", "from_date", "to_date"],
+		as_dict=True,
+		order_by="to_date asc",
+		for_update=current,
+	)
+	if not blocks:
+		return {}
+
+	unfinished = set(
 		frappe.get_all(
-			BLOCK_DOCTYPE,
+			TICKET_DOCTYPE,
 			filters={
-				"room": ("in", rooms),
-				"docstatus": 1,
-				"status": "Active",
-				"reference_doctype": TICKET_DOCTYPE,
+				"name": ("in", [block.reference_name for block in blocks]),
+				"ticket_status": ("not in", FINISHED_TICKETS),
 			},
-			pluck="room",
+			pluck="name",
 			limit_page_length=0,
 		)
 	)
+
+	repairs = {}
+	for block in blocks:
+		if block.reference_name in unfinished:
+			repairs.setdefault(block.room, []).append(block)
+
+	return repairs
+
+
+def repairs_with_a_date(rooms: Iterable[str]) -> set[str]:
+	"""Those of `rooms` whose repair has a Room Block, so that its dates say when they are closed."""
+	return set(open_repairs(rooms))
+
+
+def assert_repaired(room: str, block: str | None = None):
+	"""Refuse to open a room by hand while a ticket keeps it out. The caller holds the lock of the room.
+
+	`block` is for somebody who opens the room from one Room Block, and then only its ticket counts.
+	"""
+	for repair in open_repairs([room], current=True).get(room, []):
+		if block and repair.name != block:
+			continue
+		throw(
+			_("Room {0} is closed for repair. Verify maintenance ticket {1} to open it.").format(
+				frappe.db.get_value(ROOM_DOCTYPE, room, "room_number") or room, repair.reference_name
+			),
+			exc=RoomNotAssignableError,
+		)
 
 
 def latest_day(property_name: str):
@@ -439,6 +484,13 @@ def latest_day(property_name: str):
 	midnight is ahead of it. A repair still open is open on both.
 	"""
 	return max(get_business_date(property_name), get_local_now(property_name).date())
+
+
+def back_in_service_by_hand(room: str, status: str, *, reason: str | None = None):
+	"""Say by hand that a room needs no repair any more, or only a small one. Not while a ticket keeps it out."""
+	lock_document(ROOM_DOCTYPE, room)
+	assert_repaired(room)
+	set_status(room, MAINTENANCE, status, reason=reason)
 
 
 def block_on(room: str, first, last, *, current: bool = False) -> dict | None:
@@ -529,20 +581,13 @@ def open_by_hand(room: str, *, reason: str | None = None):
 
 	A room under repair is opened by the check of the repair, never from here.
 	"""
-	held = lock_and_read(ROOM_DOCTYPE, room, ["property", "room_number"])
+	held = lock_and_read(ROOM_DOCTYPE, room, ["property"])
 	day = get_business_date(held.property)
 	block = block_on(room, day, day, current=True)
 
 	if block:
-		doc = lock_and_get_doc(BLOCK_DOCTYPE, block.name)
-		if doc.reference_doctype == TICKET_DOCTYPE:
-			throw(
-				_("Room {0} is closed for repair. Verify maintenance ticket {1} to open it.").format(
-					held.room_number or room, doc.reference_name
-				),
-				exc=RoomNotAssignableError,
-			)
-		doc.release()
+		assert_repaired(room, block.name)
+		lock_and_get_doc(BLOCK_DOCTYPE, block.name).release()
 
 	set_status(room, INVENTORY, "Available", reason=reason)
 

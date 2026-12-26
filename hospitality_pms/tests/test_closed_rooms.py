@@ -13,6 +13,7 @@ import time
 from unittest.mock import patch
 
 import frappe
+from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
 from frappe.utils import add_days, getdate
 
@@ -47,25 +48,41 @@ def _give_worker(barrier, reservation: str, line: str, room: str) -> dict:
 	return {"given": True}
 
 
-def _close_worker(barrier, property_name: str, room: str, day: str) -> dict:
+def _close_worker(barrier, property_name: str, room_name: str, day: str) -> dict:
 	"""A manager closes the room, and commits once the desk waits for it."""
 	barrier.wait("desk_has_read")
-	block = close(property_name, room, day, day)
+	block = close(property_name, room_name, day, day)
 	barrier.signal("block_is_written")
 	time.sleep(1)
 	frappe.db.commit()
 	return {"block": block}
 
 
-def _close_slowly_worker(barrier, property_name: str, room: str, day: str) -> dict:
+def _close_slowly_worker(barrier, property_name: str, room_name: str, day: str) -> dict:
 	"""A manager writes the block, and submits it while the desk is giving the room."""
 	barrier.wait("desk_has_read")
-	block = _written(property_name, room, day, day)
+	block = _written(property_name, room_name, day, day)
 	barrier.signal("block_is_written")
 	time.sleep(1)
 	block.submit()
 	frappe.db.commit()
 	return {"block": block.name}
+
+
+def _from_the_desk_worker(barrier, block: str, action: str) -> dict:
+	"""A manager submits or cancels a block that is already saved. Its row is locked before anything else is asked."""
+	barrier.wait("desk_has_read")
+	latest = Document.check_if_latest
+
+	def slowly(doc):
+		latest(doc)
+		barrier.signal("block_is_written")
+		time.sleep(1)
+
+	with patch.object(Document, "check_if_latest", slowly):
+		getattr(frappe.get_doc("Room Block", block), action)()
+	frappe.db.commit()
+	return {"block": block}
 
 
 def close(property_name, room, first, last, **values):
@@ -329,7 +346,50 @@ class TestClosedRooms(IntegrationTestCase):
 		self.assertEqual(self.state(room), ("Available", None))
 		self.in_house(self.confirmed(room_type, night, departure=self.day(2)), room)
 
+	def test_an_amended_or_copied_block_closes_its_room(self):
+		"""One room. A block is cancelled and amended to other days, and one released is copied."""
+		room_type, [room], _night, _day = self.own_type("CLSU", 1)
+		first = frappe.get_doc("Room Block", self.closed(room, 1, 1))
+		first.cancel()
+		second = frappe.copy_doc(first)
+		second.update({"amended_from": first.name, "status": "Cancelled", "from_date": self.day(2), "to_date": self.day(2)})
+		third = frappe.copy_doc(first)
+		third.update({"status": "Released", "released_on": self.today, "from_date": self.day(4), "to_date": self.day(4)})
+		for block in (second, third):
+			block.insert(ignore_permissions=True)
+			self.world.fixtures.track("Room Block", block.name)
+			block.submit()
+		self.assertEqual([self.free(room_type, day) for day in range(6)], [1, 1, 0, 1, 0, 1])
+		self.assertIsNone(frappe.db.get_value("Room Block", third.name, "released_on"))
+		frappe.db.commit()
+
 	# -- under repair ------------------------------------------------------------
+
+	def test_a_room_with_two_repairs_opens_after_both(self):
+		"""One room, out of service for a leak until day 3. Its television is repaired on day 1, and the leak is late."""
+		room_type, [room], night, _day = self.own_type("CLSV", 1)
+		leak = self.under_repair(room, 3)
+		booked = self.confirmed(room_type, night, arrival=self.day(4), departure=self.day(5))
+		self.hotel_day(1)
+		television = maintenance_service.create_ticket(self.prop, title="Television", description="No picture", room=room)
+		self.world.fixtures.track("Maintenance Ticket", television)
+		self.repaired(television)
+		self.assertEqual(frappe.db.get_value("Hotel Room", room, "maintenance_status"), "Out of Service")
+		self.hotel_day(4)
+		self.assertEqual(self.free(room_type, 4), 0)
+		self.turned_down(AvailabilityError, "Out of Service", self.in_house, booked, room)
+		self.repaired(leak)
+		self.in_house(booked, room)
+
+	def test_a_room_is_put_back_in_service_by_its_ticket_only(self):
+		_type, [room], _night, _day = self.own_type("CLSW", 1)
+		ticket = self.under_repair(room, 3)
+		for status in ("Operational", "Required"):
+			self.turned_down(HospitalityPMSError, f"Verify maintenance ticket {ticket}", rooms_api.set_room_status, room, "Maintenance", status)
+		rooms_api.set_room_status(room, "Maintenance", "Under Maintenance")
+		self.repaired(ticket)
+		rooms_api.set_room_status(room, "Maintenance", "Required")                                    # no ticket, no question
+		rooms_api.set_room_status(room, "Maintenance", "Operational")
 
 	def test_a_room_out_of_service_is_sold_from_the_day_after(self):
 		"""One room, out of service until day 3."""
@@ -389,11 +449,11 @@ class TestClosedRooms(IntegrationTestCase):
 
 	# -- two people at once --------------------------------------------------------
 
-	def at_once(self, booked, room, closing, day):
+	def at_once(self, booked, room, closing, given=False, **values):
 		results = run_workers(
 			[
 				Worker(f"{__name__}._give_worker", {"reservation": booked, "line": self.line_of(booked)["name"], "room": room}),
-				Worker(f"{__name__}.{closing}", {"property_name": self.prop, "room": room, "day": str(day)}),
+				Worker(f"{__name__}.{closing}", values),
 			]
 		)
 		assert_all_ran(results)
@@ -402,20 +462,31 @@ class TestClosedRooms(IntegrationTestCase):
 		for block in blocks:
 			self.world.fixtures.track("Room Block", block)
 		self.assertEqual(len(blocks), 1)
-		self.assertIsNone(frappe.db.get_value("Reservation Room", {"parent": booked}, "assigned_room"))
+		self.assertEqual(frappe.db.get_value("Reservation Room", {"parent": booked}, "assigned_room"), room if given else None)
 
 	def test_a_room_closed_while_the_desk_waits_is_not_given(self):
 		"""The desk has read the hotel before the room was closed, and waits for the lock of the room."""
 		room_type, [room, _other], night, _day = self.own_type("CLSQ", 2)
 		booked = self.confirmed(room_type, night, arrival=self.day(5), departure=self.day(6))
-		self.at_once(booked, room, "_close_worker", self.day(5))
+		self.at_once(booked, room, "_close_worker", property_name=self.prop, room_name=room, day=str(self.day(5)))
 
 	def test_a_manager_and_a_desk_do_not_stop_each_other(self):
 		"""The manager closes the room from today while the desk gives it. Both take the room first, so one
 		waits for the other and the database never has to end one of them."""
 		room_type, [room, _other], night, _day = self.own_type("CLST", 2)
 		booked = self.confirmed(room_type, night, departure=self.day(1))
-		self.at_once(booked, room, "_close_slowly_worker", self.today)
+		self.at_once(booked, room, "_close_slowly_worker", property_name=self.prop, room_name=room, day=str(self.today))
+
+	def test_a_block_saved_before_and_a_desk_do_not_stop_each_other(self):
+		"""The manager submits a saved block while the desk gives the room, then cancels it while the desk tries again."""
+		room_type, [room, _other], night, _day = self.own_type("CLSX", 2)
+		booked = self.confirmed(room_type, night, departure=self.day(1))
+		block = _written(self.prop, room, self.today, self.today).name
+		frappe.db.commit()
+		self.at_once(booked, room, "_from_the_desk_worker", block=block, action="submit")
+		self.assertEqual(self.state(room), ("Blocked", block))
+		self.at_once(booked, room, "_from_the_desk_worker", given=True, block=block, action="cancel")
+		self.assertEqual(self.state(room), ("Available", None))
 
 	# -- hotels from before --------------------------------------------------------
 
@@ -439,6 +510,27 @@ class TestClosedRooms(IntegrationTestCase):
 				[("Available", None), ("Blocked", now), ("Available", None), ("Blocked", None), ("Blocked", None)],
 			)
 		self.assertEqual([self.free(room_type, day) for day in (0, 3, 6)], [2, 3, 2])
+
+	def test_the_upgrade_keeps_a_late_repair_closed_for_a_week(self):
+		"""Two rooms out of service since a date that has passed, `Blocked` on every date as before. The second was
+		called operational by hand under its ticket. Both stay closed for seven more days, and are out of service."""
+		room_type, rooms, _night, _day = self.own_type("CLSY", 2)
+		blocks = []
+		for room in rooms:
+			block = frappe.db.get_value("Maintenance Ticket", self.under_repair(room, 0), "room_block")
+			frappe.db.set_value("Room Block", block, {"from_date": self.day(-9), "to_date": self.day(-2)})
+			frappe.db.set_value("Hotel Room", room, {"inventory_status": "Blocked", "room_block": None})
+			blocks.append(block)
+		frappe.db.set_value("Hotel Room", rooms[1], "maintenance_status", "Operational")
+		with patch.object(upgrade, "latest_day", return_value=getdate(self.today)):
+			for _time in range(2):
+				upgrade.execute()
+				self.assertEqual([self.free(room_type, day) for day in (0, 7, 8)], [0, 0, 2])
+				self.assertEqual([self.state(room) for room in rooms], [("Blocked", block) for block in blocks])
+				self.assertEqual(
+					{frappe.db.get_value("Hotel Room", room, "maintenance_status") for room in rooms}, {"Out of Service"}
+				)
+		frappe.db.commit()
 
 	def test_the_schedule_corrects_a_board_left_behind(self):
 		"""The hotel's date moved without the night audit, as in a restored copy."""

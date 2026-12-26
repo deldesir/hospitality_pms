@@ -45,6 +45,9 @@ TRANSITIONS = {
 }
 
 #: Taking a room out of service, and releasing it again, are manager decisions.
+#: How many more days a room is closed when nobody says when the repair ends.
+REPAIR_DAYS = 7
+
 OOS_ROLES = (
 	"Maintenance Manager",
 	"Hotel Manager",
@@ -256,7 +259,7 @@ def take_out_of_service(ticket: str, status: str, reason: str, *, until_date=Non
 			}
 
 	business_date = get_business_date(doc.property)
-	until_date = getdate(until_date or add_days(business_date, 7))
+	until_date = getdate(until_date or add_days(business_date, REPAIR_DAYS))
 
 	block = frappe.get_doc(
 		{
@@ -380,7 +383,10 @@ def verify_and_release(ticket: str, *, passed: bool, notes: str | None = None) -
 
 	_transition(doc, COMPLETED)
 
-	released = False
+	released = still_out = False
+	if doc.room:
+		lock_document(room_service.ROOM_DOCTYPE, doc.room)
+
 	if doc.room_block and frappe.db.exists(BLOCK_DOCTYPE, doc.room_block):
 		block = frappe.get_doc(BLOCK_DOCTYPE, doc.room_block)
 		if block.docstatus == 1 and block.status == "Active":
@@ -389,6 +395,10 @@ def verify_and_release(ticket: str, *, passed: bool, notes: str | None = None) -
 			released = True
 
 	if doc.room:
+		# Another ticket may keep the same room out of service. Its own check opens the room then.
+		still_out = bool(room_service.open_repairs([doc.room], current=True))
+
+	if doc.room and not still_out:
 		room_service.set_status(
 			doc.room,
 			room_service.MAINTENANCE,
@@ -411,7 +421,7 @@ def verify_and_release(ticket: str, *, passed: bool, notes: str | None = None) -
 		update_modified=True,
 	)
 
-	return {"ticket": ticket, "passed": True, "room_released": released}
+	return {"ticket": ticket, "passed": True, "room_released": released and not still_out}
 
 
 def _transition(doc, target: str):

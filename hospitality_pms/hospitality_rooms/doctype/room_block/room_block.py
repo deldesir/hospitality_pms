@@ -19,14 +19,13 @@ class RoomBlock(Document):
 	shows it on the days of the block, and `follow_blocks` writes it.
 
 	Whoever gives a room holds the lock of the room and then reads its blocks. So a block takes
-	the same lock before it is written, and in that order the two never wait for each other.
+	the same lock before its own row, which `check_if_latest` locks at every save, submission and
+	cancellation. In that order the two never wait for each other.
 	"""
 
-	def before_validate(self):
+	def check_if_latest(self):
 		self.lock_room()
-
-	def before_cancel(self):
-		self.lock_room()
+		super().check_if_latest()
 
 	def lock_room(self):
 		if self.room and frappe.db.exists("Hotel Room", self.room):
@@ -39,10 +38,13 @@ class RoomBlock(Document):
 		self.validate_property_consistency()
 
 	def before_submit(self):
+		# An amended or duplicated block brings the status of the old one, and would close nothing.
+		self.status, self.released_on, self.released_by = "Active", None, None
+
 		# Overlap only matters for a specific room: a type-level block is a
 		# quantity held back from the pool, and several of those may legitimately
 		# stack on the same date range.
-		if self.room and self.status == "Active":
+		if self.room:
 			self.validate_no_overlap()
 
 	def on_submit(self):

@@ -981,8 +981,8 @@ def get_assignable_rooms(
 	"""The rooms the desk can give for this stay: those of `free_rooms`, without the ones to leave.
 
 	A room that a stay already sold needs is not offered while another would do, since giving it
-	would be refused (`assert_leaves_a_room`). One that is not ready counts as another, and is
-	listed only when the caller allows it.
+	would be refused (`assert_leaves_a_room`). One that is not ready is listed when the caller
+	allows it, and also when it is that other room, so that the desk sees which one to prepare.
 	"""
 	from hospitality_pms.services import room_plan
 
@@ -997,20 +997,32 @@ def get_assignable_rooms(
 		departure_time=departure_time,
 		taken_now=taken_now,
 	)
-	leave = set()
+	leave = {}
 	for type_name in {row["room_type"] for row in free}:
 		leave.update(
 			room_plan.rooms_to_leave(
 				property_name,
 				type_name,
 				asked,
-				sorted((row for row in free if row["room_type"] == type_name), key=lambda row: not row["ready"]),
+				_best_first(row for row in free if row["room_type"] == type_name),
 				exclude_line=exclude_line,
 				since=since,
 			)
 		)
 
-	return [row for row in free if row["name"] not in leave and (row["ready"] or allow_unready_housekeeping)]
+	ready = {row["name"] for row in free if row["ready"]}
+	instead = {other["name"] for room, other in leave.items() if room in ready}
+
+	return [
+		row
+		for row in free
+		if row["name"] not in leave and (row["ready"] or allow_unready_housekeeping or row["name"] in instead)
+	]
+
+
+def _best_first(rows) -> list[dict]:
+	"""The rooms a desk would rather give: ready, then to be cleaned, then under repair."""
+	return sorted(rows, key=lambda row: (not row["ready"], row["under_repair"]))
 
 
 def assert_leaves_a_room(
@@ -1048,7 +1060,7 @@ def assert_leaves_a_room(
 		property_name,
 		room_type,
 		asked,
-		sorted(free, key=lambda row: not row["ready"]),
+		_best_first(free),
 		ask=room,
 		exclude_line=exclude_line,
 		since=since,
@@ -1074,7 +1086,8 @@ def free_rooms(
 	Used by room assignment at confirmation and check-in. A room is offered
 	only if it is sellable, unblocked for every night, **and not already
 	promised to somebody else for these dates**. `ready` on each says whether
-	it is clean enough for a guest.
+	a guest could enter it now: clean, and not `under_repair`, which a room given
+	for a day after its repair may still be.
 
 	Returned with the stay as it was asked about, its hours filled in, and the
 	minute from which it needs the room when that is before check-in time, as
@@ -1205,6 +1218,7 @@ def free_rooms(
 				"floor",
 				"housekeeping_status",
 				"occupancy_status",
+				"maintenance_status",
 				"is_accessible",
 				"is_smoking",
 			],
@@ -1214,7 +1228,8 @@ def free_rooms(
 		if occupancy_matters and details["occupancy_status"] in OCCUPIED_STATES:
 			continue
 
-		details["ready"] = details["housekeeping_status"] in READY_HOUSEKEEPING
+		details["under_repair"] = details["maintenance_status"] in BLOCKING_MAINTENANCE
+		details["ready"] = details["housekeeping_status"] in READY_HOUSEKEEPING and not details["under_repair"]
 
 		candidates.append(details)
 

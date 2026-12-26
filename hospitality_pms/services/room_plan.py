@@ -162,12 +162,14 @@ def rooms_to_leave(
 			if left <= 0:
 				return None
 			piece.only = room
-			search = question.search([*question.held, *question.asked], min(left, BUDGET))
+			allowed = min(left, BUDGET)
 			try:
+				search = question.search([*question.held, *question.asked], allowed)
 				known[alike] = search.run() is not None
+				left -= search.spent
 			except _GivenUp:
 				known[alike] = None
-			left -= search.spent
+				left -= allowed
 		return known[alike]
 
 	leave = {}

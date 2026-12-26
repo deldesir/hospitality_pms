@@ -19,6 +19,7 @@ from frappe.utils import add_days, getdate
 
 from hospitality_pms.api import availability as availability_api
 from hospitality_pms.services import booking_offer, room_plan, short_stay
+from hospitality_pms.services import maintenance as maintenance_service
 from hospitality_pms.services import reservations as reservation_service
 from hospitality_pms.services import stays as stay_service
 from hospitality_pms.services.exceptions import AvailabilityError
@@ -310,7 +311,31 @@ class TestRoomPlan(IntegrationTestCase):
 		self.turned_down(AvailabilityError, self.told(rooms[1]) + ", once it is ready", self.in_house, one, rooms[0])
 		line = self.line_of(one)["name"]
 		self.assertEqual(self.listed(room_type, exclude_line=line, check_in=1), {rooms[1]})
-		self.assertEqual(self.listed(room_type, exclude_line=line, check_in=1, include_unready=0), set())
+		# A list of ready rooms has it as well, or the desk would read that no room is free.
+		[row] = availability_api.assignable_rooms(
+			str(self.today), str(self.day(1)), room_type, self.prop, include_unready=0, exclude_line=line, check_in=1
+		)
+		self.assertEqual((row["name"], row["ready"]), (rooms[1], False))
+
+	def test_a_healthy_room_is_named_before_one_under_repair(self):
+		"""Three rooms, the second and the third closed on day 2, and the second under repair until today. Days 1
+		and 2 are sold without a room, so only the first can take them. A guest of day 1 is given the first, and
+		the third is named: nobody knows yet that the second will be repaired."""
+		room_type, rooms, night, _day = self.own_type("PLNW", 3)
+		self.closed(rooms[1], self.day(2))
+		self.closed(rooms[2], self.day(2))
+		ticket = maintenance_service.create_ticket(self.prop, title="Leak", description="Bathroom", room=rooms[1])
+		self.world.fixtures.track("Maintenance Ticket", ticket)
+		maintenance_service.take_out_of_service(ticket, "Out of Order", "Leak", until_date=self.today)
+		self.world.fixtures.track("Room Block", frappe.db.get_value("Maintenance Ticket", ticket, "room_block"))
+		self.confirmed(room_type, night, arrival=self.day(1), departure=self.day(3))
+		one = self.confirmed(room_type, night, arrival=self.day(1), departure=self.day(2))
+
+		self.turned_down(AvailabilityError, self.told(rooms[2]) + "[.]", self.given, one, rooms[0])
+		rows = availability_api.assignable_rooms(
+			str(self.day(1)), str(self.day(2)), room_type, self.prop, include_unready=1, exclude_line=self.line_of(one)["name"]
+		)
+		self.assertEqual({row["name"]: (row["ready"], row["under_repair"]) for row in rows}, {rooms[1]: (False, True), rooms[2]: (True, False)})
 
 	def test_a_smoking_room_or_one_without_access_is_no_other_room(self):
 		"""The first house again. The second room is a smoking room, then the first is the one with access."""
@@ -458,6 +483,24 @@ class TestRoomSearch(UnitTestCase):
 			none_would_do += bool(free) and not any(does.values())
 		self.assertGreater(left, 30)
 		self.assertGreater(none_would_do, 30)
+
+	def test_a_search_that_is_cut_short_leaves_no_room(self):
+		"""With next to no steps allowed nothing is proven, and the desk goes on. It is never an error."""
+		dice = random.Random(2031)
+		for hotel in range(400):
+			rooms, pieces = self.hotel(dice, given=0.4)
+			asked = pieces.pop()
+			asked.room, asked.movable = None, False
+			free = [frappe._dict(name=room, ready=True, room_number=room, is_smoking=0, is_accessible=0) for room in rooms]
+
+			def search(all_pieces, budget=0, rooms=rooms):
+				return room_plan._Search(rooms, self.CLEANING, all_pieces, budget=budget)
+
+			with (
+				patch.object(room_plan, "BUDGET", hotel % 20),
+				patch.object(room_plan, "_question", return_value=frappe._dict(held=pieces, asked=[asked], search=search)),
+			):
+				self.assertIsInstance(room_plan.rooms_to_leave("P", "T", frappe._dict(), free), dict)
 
 	def hotel(self, dice, given=0.8):
 		"""Two or three rooms and a few stays. `given` is the part of them that have a room already."""

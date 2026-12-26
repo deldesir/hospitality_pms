@@ -256,7 +256,14 @@ def set_room_status(
 	room: a Room Attendant must be able to finish cleaning a room without
 	being able to rename it or take it out of sale.
 	"""
-	from hospitality_pms.services.rooms import INVENTORY, open_by_hand, require_dimension_role, set_status
+	from hospitality_pms.services.rooms import (
+		INVENTORY,
+		MAINTENANCE,
+		back_in_service_by_hand,
+		open_by_hand,
+		require_dimension_role,
+		set_status,
+	)
 
 	# `authorise_document` for the same reason as `get_room` (16.7.5-R1B), and it
 	# matters more here because this one writes.
@@ -279,6 +286,8 @@ def set_room_status(
 
 	if (dimension, status) == (INVENTORY, "Available"):
 		open_by_hand(room, reason=reason)
+	elif dimension == MAINTENANCE and status not in BLOCKING_MAINTENANCE:
+		back_in_service_by_hand(room, status, reason=reason)
 	else:
 		set_status(room, dimension, status, reason=reason)
 

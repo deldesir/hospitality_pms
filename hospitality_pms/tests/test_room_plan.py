@@ -431,8 +431,8 @@ class TestRoomSearch(UnitTestCase):
 		"""One stay more, asked about in each room that is free for it, against every way to place them all."""
 		dice = random.Random(2030)
 		left = none_would_do = 0
-		for _hotel in range(2500):
-			rooms, pieces = self.hotel(dice)
+		for _hotel in range(8000):
+			rooms, pieces = self.hotel(dice, given=0.4)
 			asked = pieces.pop()
 			asked.room, asked.movable = None, False
 			free = [
@@ -459,7 +459,8 @@ class TestRoomSearch(UnitTestCase):
 		self.assertGreater(left, 30)
 		self.assertGreater(none_would_do, 30)
 
-	def hotel(self, dice):
+	def hotel(self, dice, given=0.8):
+		"""Two or three rooms and a few stays. `given` is the part of them that have a room already."""
 		rooms = ["A", "B", "C"][: dice.choice([2, 3])]
 		pieces = []
 		for number in range(dice.randrange(2, 7)):
@@ -473,7 +474,7 @@ class TestRoomSearch(UnitTestCase):
 				start = first * 1440 + dice.randrange(480, 1200, 30)
 				piece = room_plan.Piece(line, start, start + dice.choice([60, 120, 240]), first, first, short=True)
 			free = [room for room in rooms if not any(self.meet(piece, other) for other in pieces if other.room == room)]
-			if free and dice.random() < 0.8:
+			if free and dice.random() < given:
 				piece.room, piece.movable = dice.choice(free), dice.random() < 0.7
 			pieces.append(piece)
 		return rooms, pieces

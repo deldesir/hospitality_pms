@@ -57,8 +57,25 @@ def _close_worker(barrier, property_name: str, room: str, day: str) -> dict:
 	return {"block": block}
 
 
+def _close_slowly_worker(barrier, property_name: str, room: str, day: str) -> dict:
+	"""A manager writes the block, and submits it while the desk is giving the room."""
+	barrier.wait("desk_has_read")
+	block = _written(property_name, room, day, day)
+	barrier.signal("block_is_written")
+	time.sleep(1)
+	block.submit()
+	frappe.db.commit()
+	return {"block": block.name}
+
+
 def close(property_name, room, first, last, **values):
-	block = frappe.get_doc(
+	block = _written(property_name, room, first, last, **values)
+	block.submit()
+	return block.name
+
+
+def _written(property_name, room, first, last, **values):
+	return frappe.get_doc(
 		{
 			"doctype": "Room Block",
 			"property": property_name,
@@ -70,8 +87,6 @@ def close(property_name, room, first, last, **values):
 			**values,
 		}
 	).insert(ignore_permissions=True)
-	block.submit()
-	return block.name
 
 
 class TestClosedRooms(IntegrationTestCase):
@@ -374,21 +389,33 @@ class TestClosedRooms(IntegrationTestCase):
 
 	# -- two people at once --------------------------------------------------------
 
-	def test_a_room_closed_while_the_desk_waits_is_not_given(self):
-		"""The desk has read the hotel before the room was closed, and waits for the lock of the room."""
-		room_type, [room, _other], night, _day = self.own_type("CLSQ", 2)
-		booked = self.confirmed(room_type, night, arrival=self.day(5), departure=self.day(6))
+	def at_once(self, booked, room, closing, day):
 		results = run_workers(
 			[
 				Worker(f"{__name__}._give_worker", {"reservation": booked, "line": self.line_of(booked)["name"], "room": room}),
-				Worker(f"{__name__}._close_worker", {"property_name": self.prop, "room": room, "day": str(self.day(5))}),
+				Worker(f"{__name__}.{closing}", {"property_name": self.prop, "room": room, "day": str(day)}),
 			]
 		)
 		assert_all_ran(results)
 		frappe.db.rollback()
-		for block in frappe.get_all("Room Block", filters={"room": room}, pluck="name"):
+		blocks = frappe.get_all("Room Block", filters={"room": room}, pluck="name")
+		for block in blocks:
 			self.world.fixtures.track("Room Block", block)
+		self.assertEqual(len(blocks), 1)
 		self.assertIsNone(frappe.db.get_value("Reservation Room", {"parent": booked}, "assigned_room"))
+
+	def test_a_room_closed_while_the_desk_waits_is_not_given(self):
+		"""The desk has read the hotel before the room was closed, and waits for the lock of the room."""
+		room_type, [room, _other], night, _day = self.own_type("CLSQ", 2)
+		booked = self.confirmed(room_type, night, arrival=self.day(5), departure=self.day(6))
+		self.at_once(booked, room, "_close_worker", self.day(5))
+
+	def test_a_manager_and_a_desk_do_not_stop_each_other(self):
+		"""The manager closes the room from today while the desk gives it. Both take the room first, so one
+		waits for the other and the database never has to end one of them."""
+		room_type, [room, _other], night, _day = self.own_type("CLST", 2)
+		booked = self.confirmed(room_type, night, departure=self.day(1))
+		self.at_once(booked, room, "_close_slowly_worker", self.today)
 
 	# -- hotels from before --------------------------------------------------------
 

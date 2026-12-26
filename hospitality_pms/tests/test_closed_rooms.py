@@ -352,9 +352,9 @@ class TestClosedRooms(IntegrationTestCase):
 		first = frappe.get_doc("Room Block", self.closed(room, 1, 1))
 		first.cancel()
 		second = frappe.copy_doc(first)
-		second.update({"amended_from": first.name, "status": "Cancelled", "from_date": self.day(2), "to_date": self.day(2)})
+		second.update({"docstatus": 0, "amended_from": first.name, "status": "Cancelled", "from_date": self.day(2), "to_date": self.day(2)})
 		third = frappe.copy_doc(first)
-		third.update({"status": "Released", "released_on": self.today, "from_date": self.day(4), "to_date": self.day(4)})
+		third.update({"docstatus": 0, "status": "Released", "released_on": self.today, "from_date": self.day(4), "to_date": self.day(4)})
 		for block in (second, third):
 			block.insert(ignore_permissions=True)
 			self.world.fixtures.track("Room Block", block.name)

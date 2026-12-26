@@ -1,6 +1,7 @@
 /**
  * The last day a room out of service is closed, which decides when it is sold again.
  */
+import { DOMWrapper } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { flush, mountOperational, resetStores, stubProperty, stubSession } from '../helpers'
@@ -31,9 +32,13 @@ async function opened(closedUntil) {
   return wrapper
 }
 
-const move = (wrapper) => wrapper.findAll('button').find((button) => button.text() === 'Move the date')
+// The dialog is drawn at the end of the page.
+const page = new DOMWrapper(document.body)
+const day = () => page.find('input[type="date"]')
+const move = () => page.findAll('button').find((button) => button.text() === 'Move the date')
 
 beforeEach(() => {
+  document.body.innerHTML = ''
   resetStores()
   stubProperty({})
   stubSession(['Maintenance Manager'])
@@ -43,13 +48,12 @@ beforeEach(() => {
 describe('the last day a room is closed', () => {
   it('is shown and can be moved', async () => {
     const wrapper = await opened('2026-08-09')
-    const day = wrapper.find('input[type="date"]')
-    expect(day.element.value).toBe('2026-08-09')
-    expect(wrapper.text()).toContain('sold again from the day after')
-    expect(move(wrapper).attributes('disabled')).toBeDefined()
+    expect(day().element.value).toBe('2026-08-09')
+    expect(page.text()).toContain('sold again from the day after')
+    expect(move().attributes('disabled')).toBeDefined()
 
-    await day.setValue('2026-08-12')
-    await move(wrapper).trigger('click')
+    await day().setValue('2026-08-12')
+    await move().trigger('click')
     await flush()
     expect(res.moveEnd.submit).toHaveBeenCalledWith({ ticket: 'MT-1', until_date: '2026-08-12' })
     expect(res.ticket.fetch).toHaveBeenCalledTimes(2)
@@ -57,19 +61,20 @@ describe('the last day a room is closed', () => {
   })
 
   it('shows why the server keeps the date', async () => {
-    const wrapper = await opened('2026-08-09')
+    await opened('2026-08-09')
     res.moveEnd.submit = vi.fn(async () => {
       throw new Error('The last day cannot be before today.')
     })
-    await wrapper.find('input[type="date"]').setValue('2026-08-01')
-    await move(wrapper).trigger('click')
+    await day().setValue('2026-08-01')
+    await move().trigger('click')
     await flush()
-    expect(wrapper.text()).toContain('The last day cannot be before today.')
+    expect(page.text()).toContain('The last day cannot be before today.')
   })
 
   it('is not asked for a room that is in service', async () => {
-    const wrapper = await opened(null)
-    expect(wrapper.find('input[type="date"]').exists()).toBe(false)
-    expect(move(wrapper)).toBeUndefined()
+    await opened(null)
+    expect(page.text()).toContain('Leak')
+    expect(day().exists()).toBe(false)
+    expect(move()).toBeUndefined()
   })
 })

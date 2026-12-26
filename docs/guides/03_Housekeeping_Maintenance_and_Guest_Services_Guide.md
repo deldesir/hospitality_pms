@@ -197,7 +197,7 @@ A room that has been taken out of service is **not** put back on sale just becau
 
 Only **Maintenance Manager, Hotel Manager, General Manager, Hospitality Administrator** or **System Manager** may verify and release a ticket. Verification can only be recorded while the ticket is in the **Verification** state.
 
-1. **If verification passes:** the ticket moves to **Completed**, the room block is released (cancelled), and the room's maintenance status is set back to **Operational**. The room becomes sellable again as far as maintenance is concerned (it must still be clean and not blocked for another reason to actually be assignable).
+1. **If verification passes:** the ticket moves to **Completed**, the room block is released (cancelled), and the room's maintenance status is set back to **Operational**. The room becomes sellable again as far as maintenance is concerned (it must still be clean and not blocked for another reason to actually be assignable). When another ticket still keeps the room out of service, or somebody is still working in it under another ticket, the room stays closed until that ticket is verified too.
 2. **If verification fails:** you must give a note describing what is still wrong — a failed verification with no note is rejected. The ticket goes back to **In Progress**, and the room block stays active. The room stays closed. That is the entire point of the verification step: a technician's word that the job is finished is not, on its own, enough to put a room back in front of a guest.
 
 ---

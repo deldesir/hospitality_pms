@@ -761,15 +761,21 @@ A room is closed in one of two ways:
   **Available**.
 
 Setting a room to **Available** during its block ends that block. A room under
-repair is opened by verifying its maintenance ticket instead.
+repair is opened by verifying its maintenance ticket instead, and nobody sets it
+back to Operational by hand before that.
 
 ### The rooms offered for a stay
 
 The list offers the rooms that are free for the whole stay. It leaves out a room
 that another stay already sold needs, while a different room would do. For
 example, room 2 is closed tomorrow, and a stay of two nights is sold without a
-room. Only room 1 can take it, so a guest of one night is offered room 2. When no
-other room would do, the desk decides, and the room is offered.
+room. Only room 1 can take it, so a guest of one night is offered room 2. When room 2
+still has to be cleaned, the list shows it as **Not ready**, so that the desk knows
+which room to have prepared. When no other room would do, the desk decides, and the
+room is offered.
+
+For a later day, the list also has rooms whose repair ends before the stay, marked
+**Under repair**.
 
 ### Which statuses you can change yourself
 
@@ -825,7 +831,7 @@ you will actually see on screen or in the error toast.
 | Tried to check in with a deposit still owing | "A deposit of \<required\> is required; \<received\> has been received." | The reservation's required deposit has not been fully paid. | Take the balance of the deposit first. |
 | Tried to check in / assign / move to a room that is not ready | "Room \<label\> is \<status\> and is not ready for a guest." | Housekeeping status is not Clean or Inspected. | Wait for the room to be cleaned, or have a manager apply the Vacant Dirty override with a reason. |
 | Tried to check in / assign / move to a room that is out of order or blocked | "Room \<label\> is \<status\> and cannot be assigned." / "…is \<status\> and is not available for sale." | Maintenance or inventory status blocks the room outright — never overridable from the front desk. | Choose another room. |
-| Gave a room that another stay needs | "Room \<number\> is needed for another stay already sold. Give room \<number\> instead." | A stay sold without a room fits only in this one. | Give the room named in the message. |
+| Gave a room that another stay needs | "Room \<number\> is needed for another stay already sold. Give room \<number\> instead." | A stay sold without a room fits only in this one. | Give the room named in the message. When it has to be cleaned, ask housekeeping for it first. |
 | Gave a room that is closed during the stay | "Room \<room\> is closed from \<date\> to \<date\>. Choose another room." | A Room Block or a repair covers a day of the stay. | Choose another room, or have the block released or its date moved. |
 | Tried to sell several nights when no room is free for all of them | "No room of type \<type\> is free for the whole stay from \<date\> to \<date\>, so the guest would have to change rooms." | Each night has a free room, but never the same one, and no change of the rooms given ahead helps. | Choose another room type, or book the nights as separate stays. |
 | Tried to keep a stay in a room that another one needs | "Room \<number\> cannot be kept for all of this stay: it is closed, or needed for another stay already sold." | Another room can take the stay, and this one cannot. | Choose another room. For a guest in the house, change the room first and then the departure date. |

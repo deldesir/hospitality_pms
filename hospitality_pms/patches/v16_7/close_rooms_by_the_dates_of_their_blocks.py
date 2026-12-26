@@ -15,20 +15,18 @@ from hospitality_pms.services.rooms import BLOCK_DOCTYPE, INVENTORY, LOG_DOCTYPE
 
 
 def execute():
-	properties = set()
 	for room in frappe.get_all(
 		ROOM_DOCTYPE,
 		filters={"inventory_status": "Blocked", "room_block": ("is", "not set")},
-		fields=["name", "property"],
+		pluck="name",
 		limit_page_length=0,
 	):
-		block = _closed_by(room.name)
+		block = _closed_by(room)
 		if block:
-			frappe.db.set_value(ROOM_DOCTYPE, room.name, "room_block", block, update_modified=False)
-			properties.add(room.property)
+			frappe.db.set_value(ROOM_DOCTYPE, room, "room_block", block, update_modified=False)
 
-	# Every hotel, and not only those above: a block may cover today whose room was opened by hand.
-	for property_name in {*properties, *frappe.get_all("Property", filters={"is_active": 1}, pluck="name")}:
+	# Every hotel: a block may cover today whose room was opened by hand.
+	for property_name in frappe.get_all("Property", filters={"business_date": ("is", "set")}, pluck="name"):
 		follow_blocks(property_name)
 
 

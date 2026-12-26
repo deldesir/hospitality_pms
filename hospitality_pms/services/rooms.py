@@ -14,15 +14,21 @@ from collections.abc import Iterable
 
 import frappe
 from frappe import _
-from frappe.utils import getdate, now_datetime, today
+from frappe.utils import getdate, now_datetime
 
-from hospitality_pms.services.base import lock_and_find, lock_document, require_role
+from hospitality_pms.services.base import (
+	lock_and_find,
+	lock_and_get_doc,
+	lock_and_read,
+	lock_document,
+	require_role,
+)
 from hospitality_pms.services.exceptions import (
 	InvalidStateTransitionError,
 	RoomNotAssignableError,
 	throw,
 )
-from hospitality_pms.services.property import get_local_now
+from hospitality_pms.services.property import get_business_date, get_local_now
 
 ROOM_DOCTYPE = "Hotel Room"
 LOG_DOCTYPE = "Room Status Log"
@@ -432,12 +438,7 @@ def latest_day(property_name: str):
 	A hotel that has not run its night audit is behind the calendar, and one that ran it before
 	midnight is ahead of it. A repair still open is open on both.
 	"""
-	return max(_business_date(property_name), get_local_now(property_name).date())
-
-
-def _business_date(property_name: str):
-	"""The hotel's date, or the calendar's before the hotel has one: rooms are closed before opening too."""
-	return getdate(frappe.db.get_value("Property", property_name, "business_date") or today())
+	return max(get_business_date(property_name), get_local_now(property_name).date())
 
 
 def block_on(room: str, first, last, *, current: bool = False) -> dict | None:
@@ -480,7 +481,7 @@ def follow_blocks(property_name: str, rooms: Iterable[str] | None = None) -> lis
 	Called when a block starts, ends or is released, and when the business date moves. A room
 	somebody closed by hand is left alone. Returns the rooms that changed.
 	"""
-	day = _business_date(property_name)
+	day = get_business_date(property_name)
 	filters = {"property": property_name}
 	covering = {
 		"property": property_name,
@@ -528,17 +529,16 @@ def open_by_hand(room: str, *, reason: str | None = None):
 
 	A room under repair is opened by the check of the repair, never from here.
 	"""
-	lock_document(ROOM_DOCTYPE, room)
-	property_name = frappe.db.get_value(ROOM_DOCTYPE, room, "property")
-	day = _business_date(property_name)
+	held = lock_and_read(ROOM_DOCTYPE, room, ["property", "room_number"])
+	day = get_business_date(held.property)
 	block = block_on(room, day, day, current=True)
 
 	if block:
-		doc = frappe.get_doc(BLOCK_DOCTYPE, block.name)
+		doc = lock_and_get_doc(BLOCK_DOCTYPE, block.name)
 		if doc.reference_doctype == TICKET_DOCTYPE:
 			throw(
 				_("Room {0} is closed for repair. Verify maintenance ticket {1} to open it.").format(
-					frappe.db.get_value(ROOM_DOCTYPE, room, "room_number") or room, doc.reference_name
+					held.room_number or room, doc.reference_name
 				),
 				exc=RoomNotAssignableError,
 			)

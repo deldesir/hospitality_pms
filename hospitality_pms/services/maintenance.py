@@ -231,6 +231,9 @@ def take_out_of_service(ticket: str, status: str, reason: str, *, until_date=Non
 	if not doc.room:
 		throw(_("Ticket {0} is not against a room.").format(ticket), exc=HospitalityPMSError)
 
+	# The room before its blocks, as everybody who gives or closes a room takes them.
+	lock_document(room_service.ROOM_DOCTYPE, doc.room)
+
 	# Idempotent under a double-click or a retried request: a ticket already
 	# covered by its own submitted, Active Room Block does not get a second one.
 	# `lock_and_get_doc` read `room_block` currently under the lock, but the

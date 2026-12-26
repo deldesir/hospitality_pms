@@ -7,7 +7,7 @@ from frappe.model.document import Document
 from frappe.utils import getdate, now_datetime
 
 from hospitality_pms.hospitality_setup.structure_utils import validate_property_matches_parent
-from hospitality_pms.services.base import lock_document
+from hospitality_pms.services.base import lock_and_find, lock_and_read, lock_document
 from hospitality_pms.services.exceptions import AvailabilityError, ConfigurationError
 from hospitality_pms.services.rooms import follow_blocks
 
@@ -62,8 +62,7 @@ class RoomBlock(Document):
 		Not whitelisted: `rooms.open_by_hand` calls it for somebody who opens the room, and
 		`maintenance.verify_and_release` for a repair that is done. Both check who asks.
 		"""
-		self.assert_active()
-		self.lock_room()
+		self.lock_active()
 
 		self.db_set("status", "Released")
 		self.db_set("released_on", now_datetime())
@@ -72,8 +71,7 @@ class RoomBlock(Document):
 
 	def end_on(self, to_date):
 		"""Move the last day of an Active block, for a repair that takes more or less time."""
-		self.assert_active()
-		self.lock_room()
+		self.lock_active()
 
 		before = self.to_date
 		self.to_date = getdate(to_date)
@@ -85,7 +83,11 @@ class RoomBlock(Document):
 		self.add_comment("Info", _("Last day moved from {0} to {1}").format(before, self.to_date))
 		self.show_on_room()
 
-	def assert_active(self):
+	def lock_active(self):
+		"""Take the room and the block, and refuse a block that somebody ended in the meantime."""
+		self.lock_room()
+		self.update(lock_and_read(self.doctype, self.name, ["docstatus", "status", "from_date", "to_date"]))
+
 		if self.docstatus != 1:
 			frappe.throw(_("Only a submitted block can be released."), exc=ConfigurationError)
 
@@ -130,9 +132,9 @@ class RoomBlock(Document):
 		validate_property_matches_parent(self, "Room Type", "room_type")
 
 	def validate_no_overlap(self):
-		overlapping = frappe.get_all(
-			"Room Block",
-			filters={
+		overlapping = lock_and_find(
+			self.doctype,
+			{
 				"room": self.room,
 				"status": "Active",
 				"docstatus": 1,
@@ -140,14 +142,13 @@ class RoomBlock(Document):
 				"from_date": ("<=", self.to_date),
 				"to_date": (">=", self.from_date),
 			},
-			pluck="name",
-			limit=1,
+			["name"],
 		)
 
 		if overlapping:
 			frappe.throw(
 				_("Room {0} already has active block {1} covering {2} to {3}.").format(
-					self.room, overlapping[0], self.from_date, self.to_date
+					self.room, overlapping.name, self.from_date, self.to_date
 				),
 				exc=AvailabilityError,
 			)
